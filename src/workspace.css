@@ -331,8 +331,70 @@
   }
 
   .editor-page.assistant-hidden:not(.reading-mode) .editor-layout {
-    grid-template-columns: min(var(--chapter-panel-width, 300px), 25%) 5px minmax(420px, 1fr) 0px 42px;
+    grid-template-columns: min(var(--chapter-panel-width, 300px), 25%) 5px minmax(420px, 1fr) 44px;
   }
+}
+
+.editor-page .agent-rail.collapsed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 12px 5px;
+  background: var(--surface-panel);
+  border-left: 1px solid var(--line-subtle);
+}
+
+.editor-page .tui-agent-shell.chat-agent-shell.collapsed .assistant-reopen {
+  width: 34px;
+  min-height: 92px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 4px;
+  border-radius: 8px;
+  color: var(--brand-strong);
+  background: var(--brand-soft);
+  border: 1px solid color-mix(in srgb, var(--brand) 28%, var(--line-subtle));
+  transition: background .14s ease, border-color .14s ease, color .14s ease;
+}
+
+.editor-page .tui-agent-shell.chat-agent-shell.collapsed .assistant-reopen:hover {
+  color: var(--text-inverse);
+  background: var(--brand);
+  border-color: var(--brand);
+}
+
+.editor-page .tui-agent-shell.chat-agent-shell.collapsed .assistant-reopen span {
+  font-family: var(--ide-font);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .04em;
+}
+
+.editor-ai-reopen-btn {
+  min-height: 29px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-family: var(--ide-font);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--brand-strong);
+  background: var(--brand-soft);
+  border: 1px solid color-mix(in srgb, var(--brand) 28%, var(--line-subtle));
+  white-space: nowrap;
+  transition: background .14s ease, border-color .14s ease, color .14s ease;
+}
+
+.editor-ai-reopen-btn:hover {
+  color: var(--text-inverse);
+  background: var(--brand);
+  border-color: var(--brand);
 }
 
 /* 3. 顶部文档标签 + 保存操作合并为单行 */

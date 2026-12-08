@@ -3441,7 +3441,7 @@ details[open] > summary .agent-trace-chevron {
 }
 
 .editor-page.assistant-hidden .editor-layout {
-  grid-template-columns: min(var(--chapter-panel-width, 300px), 32%) 5px minmax(360px, 1fr) 0 42px;
+  grid-template-columns: min(var(--chapter-panel-width, 300px), 32%) 5px minmax(360px, 1fr) 44px;
 }
 
 .workspace-resizer {

@@ -24,6 +24,11 @@ describe('editor assistant styles', () => {
     expect(collapsed).toContain('position: absolute')
     expect(collapsed).toContain('display: flex')
     expect(collapsed).not.toContain('display: none')
+
+    // On desktop widths, .assistant-resizer is display:none when collapsed, leaving
+    // 4 visible grid children — ensure no 0-width track crushes .agent-rail.collapsed.
+    const desktopCollapsedLayout = ruleBody('.editor-page.assistant-hidden .editor-layout', responsiveWorkspace)
+    expect(desktopCollapsedLayout).not.toMatch(/\b0(?:px)?\s+4[0-9]px/)
   })
 
   test('keeps the assistant palette dark-compatible and transcript controls flat', () => {

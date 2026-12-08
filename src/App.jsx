@@ -5597,6 +5597,18 @@ function Editor({ project, projects = [], workspaceRoot = '', workspaceRevision 
               {saveBusy ? <LoaderCircle size={14} className="spin" /> : <Check size={14} />}
               {saveBusy ? '保存中' : '保存'}
             </button>
+            {!assistantOpen && (
+              <button
+                type="button"
+                className="editor-ai-reopen-btn"
+                aria-label={`展开${ASSISTANT_NAME}`}
+                title={`展开${ASSISTANT_NAME} AI 助手`}
+                onClick={() => setAssistantOpen(true)}
+              >
+                <Bot size={15} />
+                <span>{ASSISTANT_NAME}</span>
+              </button>
+            )}
           </div>
         </div>
       </div>
