@@ -410,7 +410,7 @@ fn ensure_local_auth_secret(data_dir: &Path) -> Result<String, Box<dyn std::erro
         }
     }
     let mut bytes = [0u8; 48];
-    getrandom::getrandom(&mut bytes)?;
+    getrandom::getrandom(&mut bytes).map_err(|error| format!("生成本地密钥失败: {error}"))?;
     let mut generated = String::with_capacity(96);
     for byte in bytes {
         write!(&mut generated, "{byte:02x}")?;
