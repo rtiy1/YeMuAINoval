@@ -302,27 +302,45 @@ async fn boot(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> 
     Ok(())
 }
 
+#[cfg(windows)]
+fn normalize_windows_path(path: PathBuf) -> PathBuf {
+    let raw = path.to_string_lossy();
+    if let Some(stripped) = raw.strip_prefix(r"\\?\") {
+        PathBuf::from(stripped)
+    } else {
+        path
+    }
+}
+
+#[cfg(not(windows))]
+fn normalize_windows_path(path: PathBuf) -> PathBuf {
+    path
+}
+
 /// 生产模式：以本地模式拉起随包 Bun sidecar。
 async fn spawn_local_server(app: &tauri::AppHandle) -> Result<String, Box<dyn std::error::Error>> {
-    let data_dir = app.path().app_data_dir()?;
+    let data_dir = normalize_windows_path(app.path().app_data_dir()?);
     fs::create_dir_all(&data_dir)?;
-    let resource_dir = app.path().resource_dir()?;
+    let resource_dir = normalize_windows_path(app.path().resource_dir()?);
 
-    // 打包时 `bundle.resources` 指向的是 `.server-runtime/*`，Tauri 会保留它的
-    // 相对层级，所以运行时位于 resource_dir/.server-runtime。同时兼容旧布局。
-    let runtime_dir = {
-        let nested = resource_dir.join(".server-runtime");
-        if nested.join("server").join("index.mjs").exists() {
-            nested
-        } else {
-            resource_dir.clone()
-        }
-    };
-
+    // 打包时 `bundle.resources` 指向 `../.server-runtime/*`：
+    // Tauri v2 会把父级路径 `../` 映射为 `_up_/`，即 resource_dir/_up_/.server-runtime。
+    // 同时兼容直接位于 `.server-runtime/` 或平铺在 `resource_dir/` 的布局。
+    let candidates = [
+        resource_dir.join("_up_").join(".server-runtime"),
+        resource_dir.join(".server-runtime"),
+        resource_dir.clone(),
+    ];
+    let runtime_dir = candidates
+        .into_iter()
+        .find(|dir| dir.join("server").join("index.mjs").exists())
+        .ok_or_else(|| {
+            format!(
+                "server bundle missing under resource_dir: {}",
+                resource_dir.display()
+            )
+        })?;
     let server_entry = runtime_dir.join("server").join("index.mjs");
-    if !server_entry.exists() {
-        return Err(format!("server bundle missing: {}", server_entry.display()).into());
-    }
 
     let auth_secret = ensure_local_auth_secret(&data_dir)?;
     let port_file = data_dir.join("port.txt");
