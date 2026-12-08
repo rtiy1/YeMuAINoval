@@ -12,29 +12,35 @@ on:
       - 'v*'
 
 jobs:
+  plan:
+    name: Plan build targets
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.set-matrix.outputs.matrix }}
+    steps:
+      - name: Select platforms
+        id: set-matrix
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.macos }}" = "true" ]; then
+            INCLUDE_MACOS=true
+          elif [ "${{ github.event_name }}" = "push" ] && [[ "${{ github.ref_name }}" != *"-win"* ]]; then
+            INCLUDE_MACOS=true
+          else
+            INCLUDE_MACOS=false
+          fi
+          if [ "$INCLUDE_MACOS" = "true" ]; then
+            echo 'matrix={"include":[{"os":"windows-latest","target":"x86_64-pc-windows-msvc","artifact":"yemu-novel-windows-x64","bundles":"nsis"},{"os":"macos-15-intel","target":"x86_64-apple-darwin","artifact":"yemu-novel-macos-x64","bundles":"app,dmg"},{"os":"macos-14","target":"aarch64-apple-darwin","artifact":"yemu-novel-macos-arm64","bundles":"app,dmg"}]}' >> "$GITHUB_OUTPUT"
+          else
+            echo 'matrix={"include":[{"os":"windows-latest","target":"x86_64-pc-windows-msvc","artifact":"yemu-novel-windows-x64","bundles":"nsis"}]}' >> "$GITHUB_OUTPUT"
+          fi
+
   build-desktop:
+    name: Build (${{ matrix.artifact }})
+    needs: plan
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            artifact: yemu-novel-windows-x64
-            bundles: nsis
-          # macOS 构建默认不跑：单次三平台要十几分钟，日常验证只需要 Windows。
-          # 需要出 macOS 包时手动派发并把 `macos` 输入设为 true。
-          - os: macos-13
-            target: x86_64-apple-darwin
-            artifact: yemu-novel-macos-x64
-            bundles: app,dmg
-          - os: macos-14
-            target: aarch64-apple-darwin
-            artifact: yemu-novel-macos-arm64
-            bundles: app,dmg
-    # 默认只跑 Windows；需要 macOS 包时手动派发并勾选 macos。
-    # tag 触发时构建全部平台，但 `v*-win*` 测试 tag 仅构建 Windows 以加速验证。
-    if: >-
-      !startsWith(matrix.os, 'macos') || inputs.macos == true || (github.event_name == 'push' && !contains(github.ref_name, '-win'))
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
