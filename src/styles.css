@@ -42,7 +42,7 @@
 .memory-candidate-toggle small { margin-left: auto; color: #8a8e86; }
 .memory-candidate-reason { display: flex; align-items: flex-start; gap: 6px; margin: 8px 0 0; color: #777b74; font-size: 11px; }
 
-:root { font-family: 'DM Sans', 'Noto Sans SC', sans-serif; color: #1b1d1c; background: #f4f2ed; font-synthesis: none; text-rendering: optimizeLegibility; }
+:root { font-family: 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC', 'Noto Sans SC', 'DM Sans', sans-serif; color: #1b1d1c; background: #f4f2ed; font-synthesis: none; text-rendering: optimizeLegibility; }
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; }
 body { margin: 0; min-width: 320px; background: #f4f2ed; }
@@ -1221,8 +1221,8 @@ input[type="range"].settings-slider::-moz-range-track { height: 4px; background:
   --ide-purple: #7452a8;
   --ide-red: #e35c5c;
   --ide-blue: #2879c8;
-  --ide-font: Inter, "Noto Sans SC", "Microsoft YaHei", sans-serif;
-  --manuscript-font: "Noto Serif SC", "Songti SC", SimSun, serif;
+  --ide-font: 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC', 'Noto Sans SC', Inter, sans-serif;
+  --manuscript-font: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', 'SimSun', Georgia, serif;
 }
 
 body,

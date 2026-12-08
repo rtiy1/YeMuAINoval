@@ -1,0 +1,8 @@
+[[permission]]
+identifier = "allow-desktop-commands"
+description = "Allows local desktop shell commands for window title sync, revealing workspace files, and saving exports."
+commands.allow = [
+  "set_desktop_title",
+  "reveal_workspace_in_explorer",
+  "save_text_file",
+]

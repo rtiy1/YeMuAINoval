@@ -174,6 +174,19 @@ export function isDesktopShell() {
   return typeof window !== 'undefined' && Boolean(window.__TAURI_INTERNALS__)
 }
 
+// 判断当前平台是否为 macOS，用于显示贴合操作系统的快捷键文案（⌘ vs Ctrl）。
+export function isMacPlatform(nav = globalThis.navigator) {
+  const platform = String(nav?.userAgentData?.platform || nav?.platform || nav?.userAgent || '')
+  return /mac|iphone|ipad|ipod/i.test(platform)
+}
+
+export function formatShortcut(key, { shift = false, mac = isMacPlatform() } = {}) {
+  const normalizedKey = String(key || '').trim().toUpperCase()
+  if (!normalizedKey) return ''
+  if (mac) return shift ? `⇧⌘${normalizedKey}` : `⌘${normalizedKey}`
+  return shift ? `Ctrl+Shift+${normalizedKey}` : `Ctrl+${normalizedKey}`
+}
+
 // 原生文件夹选择器。浏览器里返回 null，调用方应回退到手输路径。
 // 动态 import 是为了让浏览器构建不把 Tauri 包打进主 bundle。
 export async function pickWorkspaceFolder({ title = '选择作品工作区', buttonLabel = '打开' } = {}) {
@@ -203,17 +216,28 @@ export async function setDesktopWindowTitle(title) {
     await invoke('set_desktop_title', { title: label })
     return true
   } catch {
-    return false
+    try {
+      const { getCurrentWindow } = await import('@tauri-apps/api/window')
+      await getCurrentWindow().setTitle(label)
+      return true
+    } catch {
+      return false
+    }
   }
 }
 
-// 在系统文件管理器（资源管理器 / Finder）中定位当前工作区目录。
+// 在系统文件管理器（资源管理器 / Finder）中定位当前工作区目录或文件。
 export async function revealWorkspaceInFileManager(targetPath) {
   const cleaned = String(targetPath || '').trim()
   if (!cleaned || !isDesktopShell()) return false
   const { invoke } = await import('@tauri-apps/api/core')
-  await invoke('reveal_workspace_in_explorer', { path: cleaned })
-  return true
+  try {
+    await invoke('reveal_workspace_in_explorer', { path: cleaned })
+    return true
+  } catch {
+    await invoke('plugin:opener|reveal_item_in_dir', { paths: [cleaned] })
+    return true
+  }
 }
 
 // 订阅桌面壳发出的原生菜单动作与文件拖拽事件。浏览器环境下为空操作。

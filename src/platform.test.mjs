@@ -4,8 +4,10 @@ import assert from 'node:assert/strict'
 import {
   DEFAULT_EDITOR_PREFERENCES,
   EDITOR_PREFERENCES_KEY,
+  formatShortcut,
   getApiBase,
   isDesktopShell,
+  isMacPlatform,
   mergeEditorPreferences,
   normalizeApiBase,
   normalizeEditorPreferences,
@@ -148,4 +150,13 @@ test('desktop shell helpers degrade cleanly outside Tauri', async () => {
     if (originalDocument === undefined) delete globalThis.document
     else globalThis.document = originalDocument
   }
+})
+
+test('formatShortcut adapts shortcut labels to macOS vs Windows/Linux', () => {
+  assert.equal(isMacPlatform({ platform: 'MacIntel' }), true)
+  assert.equal(isMacPlatform({ platform: 'Win32' }), false)
+  assert.equal(formatShortcut('s', { mac: true }), '⌘S')
+  assert.equal(formatShortcut('n', { shift: true, mac: true }), '⇧⌘N')
+  assert.equal(formatShortcut('s', { mac: false }), 'Ctrl+S')
+  assert.equal(formatShortcut('n', { shift: true, mac: false }), 'Ctrl+Shift+N')
 })

@@ -273,3 +273,774 @@
   font-size: 12px;
   color: var(--text-muted, #6c6f68);
 }
+
+/* ==========================================================================
+   桌面端工作台视觉精修（Wave 1）+ 本地磁盘文件树（Wave 2）
+   放在 styles.css 之后加载，保持明暗主题一致且不破坏既有样式断言。
+   ========================================================================== */
+
+/* 1. 左侧精简 Activity Bar 与品牌色统一 */
+.app-shell.sidebar-collapsed .sidebar {
+  width: 56px;
+  flex-basis: 56px;
+  padding: 14px 7px 12px;
+}
+
+.app-shell.sidebar-collapsed .brand-lockup {
+  padding: 0 0 16px;
+}
+
+.app-shell.sidebar-collapsed .nav-item {
+  width: 38px;
+  min-height: 38px;
+  border-radius: 8px;
+}
+
+.app-shell .sidebar .brand-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-shell .sidebar .brand-subtitle {
+  font-family: var(--ide-font);
+  font-size: 11px;
+  letter-spacing: .02em;
+}
+
+.app-shell .sidebar .sidebar-section-label {
+  font-family: var(--ide-font);
+  font-size: 11px;
+  letter-spacing: .04em;
+  text-transform: none;
+}
+
+.app-shell .sidebar .nav-item.active svg {
+  color: var(--brand);
+}
+
+.app-shell.sidebar-collapsed .nav-item.active {
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+}
+
+/* 2. 桌面宽屏三栏比例优化：给中央写作画布更多呼吸感 */
+@media (min-width: 1051px) {
+  .editor-page:not(.reading-mode) .editor-layout {
+    grid-template-columns: min(var(--chapter-panel-width, 300px), 23%) 5px minmax(420px, 1fr) 5px min(var(--assistant-panel-width, 420px), 32%);
+  }
+
+  .editor-page.assistant-hidden:not(.reading-mode) .editor-layout {
+    grid-template-columns: min(var(--chapter-panel-width, 300px), 25%) 5px minmax(420px, 1fr) 0px 42px;
+  }
+}
+
+/* 3. 顶部文档标签 + 保存操作合并为单行 */
+.editor-document-tabs {
+  min-height: 40px;
+  flex: 0 0 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 12px 0 8px;
+  overflow: hidden;
+  background: var(--surface-panel);
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+.editor-tabs-strip {
+  min-width: 0;
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.editor-tabs-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.editor-document-tab {
+  width: auto;
+  min-width: 88px;
+  max-width: 196px;
+  height: 31px;
+  padding: 0 8px 0 10px;
+  font-size: 12px;
+  border-radius: 6px 6px 0 0;
+}
+
+.editor-document-tab.workspace-file-tab .editor-document-tab-main svg {
+  color: var(--brand);
+}
+
+.tab-dirty-dot {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 6px;
+  border-radius: 50%;
+  background: var(--accent-warm);
+}
+
+.editor-new-tab {
+  width: 28px;
+  height: 28px;
+  margin-bottom: 2px;
+}
+
+.editor-tabs-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.editor-tabs-actions .editor-status {
+  margin-left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.editor-tabs-actions .editor-actions {
+  gap: 4px;
+}
+
+.editor-tabs-actions .editor-actions .save-button {
+  min-height: 28px;
+  padding: 0 12px;
+  gap: 5px;
+  font-size: 12px;
+  border-radius: 6px;
+}
+
+.editor-tabs-actions .ai-restore-button {
+  min-height: 26px;
+  padding: 0 9px;
+  font-size: 11.5px;
+}
+
+/* 4. 章节/资料栏双排分段标签（彻底消除 Windows 横向粗滚动条） */
+.editor-page .rail-tabs {
+  min-height: auto;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 8px;
+  overflow: visible;
+  background: var(--surface-panel);
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+.editor-page .rail-tabs button {
+  min-width: 0;
+  height: 28px;
+  padding: 0 4px;
+  gap: 4px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--text-muted);
+  background: transparent;
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background .12s ease, color .12s ease, border-color .12s ease;
+}
+
+.editor-page .rail-tabs button:hover {
+  color: var(--text-primary);
+  background: var(--surface-hover);
+}
+
+.editor-page .rail-tabs button.active {
+  color: var(--text-primary);
+  background: var(--surface-raised);
+  border-color: var(--line-subtle);
+  border-bottom-color: var(--line-subtle);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .05);
+  font-weight: 600;
+}
+
+.editor-page .rail-tabs button.active svg {
+  color: var(--brand);
+}
+
+.editor-page .rail-header {
+  min-height: 38px;
+  padding: 0 10px 0 14px;
+}
+
+.editor-page .rail-header strong {
+  font-size: 12px;
+}
+
+.editor-page .chapter-name {
+  font-size: 13px;
+}
+
+.editor-page .chapter-words {
+  font-size: 11px;
+}
+
+/* 5. 本地工作区真实磁盘文件树（Wave 2） */
+.ws-tree-container {
+  padding: 6px 6px 18px;
+}
+
+.ws-tree-branch {
+  display: flex;
+  flex-direction: column;
+}
+
+.ws-tree-dir-row,
+.ws-tree-file-row {
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+  transition: background .12s ease;
+}
+
+.ws-tree-dir-row:hover,
+.ws-tree-file-row:hover {
+  background: var(--surface-hover);
+}
+
+.ws-tree-file-row.active {
+  background: var(--brand-soft);
+}
+
+.ws-tree-dir,
+.ws-tree-file-open {
+  min-width: 0;
+  flex: 1;
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 3px;
+  padding-right: 6px;
+  padding-bottom: 3px;
+  text-align: left;
+  color: var(--text-primary);
+  background: transparent;
+  font-size: 12.5px;
+}
+
+.ws-tree-dir {
+  font-weight: 500;
+}
+
+.ws-tree-file-row.active .ws-tree-file-open {
+  color: var(--brand-strong);
+  font-weight: 600;
+}
+
+.ws-tree-folder-icon {
+  flex: 0 0 auto;
+  color: var(--accent-warm);
+}
+
+.ws-tree-file-icon {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+}
+
+.ws-tree-file-row.active .ws-tree-file-icon {
+  color: var(--brand);
+}
+
+.ws-tree-label {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ws-tree-count {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.ws-tree-badge {
+  flex: 0 0 auto;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-style: normal;
+  font-size: 10.5px;
+  color: var(--text-muted);
+  background: var(--surface-sunken);
+}
+
+.ws-tree-row-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 4px;
+  opacity: 0;
+  transition: opacity .12s ease;
+}
+
+.ws-tree-dir-row > .ws-tree-action {
+  margin-right: 4px;
+  opacity: 0;
+  transition: opacity .12s ease;
+}
+
+.ws-tree-file-row:hover .ws-tree-row-actions,
+.ws-tree-file-row:focus-within .ws-tree-row-actions,
+.ws-tree-dir-row:hover > .ws-tree-action,
+.ws-tree-dir-row:focus-within > .ws-tree-action {
+  opacity: 1;
+}
+
+.ws-tree-action {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  color: var(--text-muted);
+  background: transparent;
+}
+
+.ws-tree-action:hover {
+  color: var(--text-primary);
+  background: var(--surface-active);
+}
+
+.ws-tree-action.danger:hover {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.ws-tree-empty-dir {
+  padding-top: 3px;
+  padding-bottom: 5px;
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+
+/* 6. 中央写作画布与本地文件编辑抬头 */
+.writing-toolbar {
+  min-height: 38px;
+  flex: 0 0 38px;
+  scrollbar-width: none;
+}
+
+.writing-toolbar::-webkit-scrollbar {
+  display: none;
+}
+
+.writing-toolbar .toolbar-button {
+  width: 27px;
+  height: 27px;
+  flex: 0 0 27px;
+}
+
+.writing-body {
+  padding: 28px clamp(28px, 6vw, 88px) 0;
+}
+
+.manuscript-heading {
+  margin: 0 auto 16px;
+  padding-bottom: 14px;
+}
+
+.manuscript-heading span {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.workspace-file-heading-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.workspace-file-heading .workspace-file-path {
+  display: inline;
+  margin: 0;
+  font-family: 'DM Mono', 'Cascadia Mono', Consolas, monospace;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.workspace-file-heading .workspace-file-pill {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--brand);
+  background: var(--brand-soft);
+}
+
+.workspace-file-heading .workspace-file-pill.readonly {
+  color: var(--accent-warm);
+  background: color-mix(in srgb, var(--accent-warm) 14%, transparent);
+}
+
+.workspace-file-heading-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.workspace-file-inline-btn {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  background: var(--surface-hover);
+  border: 1px solid var(--line-subtle);
+}
+
+.workspace-file-inline-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--line-strong);
+}
+
+.writing-body textarea.workspace-file-readonly {
+  font-family: 'DM Mono', 'Cascadia Mono', Consolas, monospace;
+  font-size: 13px !important;
+  line-height: 1.7 !important;
+  opacity: .9;
+}
+
+.writing-footer {
+  min-height: 32px;
+  flex: 0 0 32px;
+  margin: 0 calc(clamp(28px, 6vw, 88px) * -1);
+  gap: 14px;
+  font-size: 11.5px;
+}
+
+/* 7. 右侧「夜雨」助手单层标题栏与空态精修 */
+.chat-agent-shell .tui-agent-header {
+  min-height: 44px;
+  flex-basis: 44px;
+  gap: 8px;
+  padding: 0 10px 0 12px;
+}
+
+.chat-agent-shell .tui-agent-sigil {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  font-size: 11px;
+}
+
+.chat-agent-shell .tui-agent-title {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.chat-agent-shell .tui-agent-title-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.agent-header-chapter {
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  background: var(--surface-hover);
+}
+
+.agent-header-status {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+  background: var(--surface-hover);
+}
+
+.agent-header-status i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--brand);
+}
+
+.agent-header-status.ready {
+  color: var(--brand-strong);
+  background: var(--brand-soft);
+}
+
+.agent-header-status.running {
+  color: var(--brand-strong);
+  background: var(--brand-soft);
+}
+
+.agent-header-status.waiting,
+.agent-header-status.unconfigured {
+  color: var(--accent-warm);
+  background: color-mix(in srgb, var(--accent-warm) 13%, var(--surface-raised));
+  border: 1px solid color-mix(in srgb, var(--accent-warm) 32%, transparent);
+}
+
+.agent-header-status.unconfigured:hover {
+  background: color-mix(in srgb, var(--accent-warm) 20%, var(--surface-raised));
+}
+
+.agent-header-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.agent-welcome-emblem {
+  width: 38px;
+  height: 38px;
+  margin-bottom: 12px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--brand);
+  background: var(--brand-soft);
+  border: 1px solid color-mix(in srgb, var(--brand) 26%, transparent);
+  font-family: var(--manuscript-font);
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.chat-agent-shell .tui-agent-empty-heading strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.chat-agent-shell .agent-empty p {
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--text-muted);
+}
+
+.agent-setup-banner {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 14px;
+  padding: 10px 12px;
+  text-align: left;
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--accent-warm) 10%, var(--surface-raised));
+  border: 1px solid color-mix(in srgb, var(--accent-warm) 36%, var(--line-subtle));
+  border-radius: 10px;
+  transition: border-color .14s ease, background .14s ease;
+}
+
+.agent-setup-banner:hover {
+  border-color: var(--accent-warm);
+  background: color-mix(in srgb, var(--accent-warm) 15%, var(--surface-raised));
+}
+
+.agent-setup-banner > svg:first-child {
+  flex: 0 0 auto;
+  color: var(--accent-warm);
+}
+
+.agent-setup-banner > span {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.agent-setup-banner strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.agent-setup-banner small {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.chat-agent-shell .agent-starters button {
+  font-size: 12px;
+  padding: 9px 12px;
+  border-radius: 10px;
+}
+
+.chat-agent-shell .agent-context-line {
+  font-size: 11.5px;
+}
+
+.chat-agent-shell .assistant-form.agent-composer .tui-composer-input textarea {
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.chat-agent-shell .agent-control-trigger {
+  font-size: 11.5px;
+}
+
+.chat-agent-shell .agent-control-trigger.unconfigured {
+  color: var(--accent-warm);
+  border-color: color-mix(in srgb, var(--accent-warm) 38%, var(--line-subtle));
+  background: color-mix(in srgb, var(--accent-warm) 10%, var(--surface-raised));
+}
+
+.chat-agent-shell .tui-agent-statusline {
+  font-size: 11px;
+}
+
+.chat-agent-shell .agent-goal-line {
+  font-size: 11.5px;
+}
+
+.chat-agent-shell .agent-goal-line > em {
+  font-size: 10.5px;
+}
+
+/* 8. Windows 细滚动条美化 */
+.chapter-list,
+.rail-outline-list,
+.rail-entity-list,
+.rail-file-list,
+.rail-memory-list,
+.rail-foreshadow-list,
+.chat-agent-shell .agent-conversation,
+.writing-body textarea {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-muted) 28%, transparent) transparent;
+}
+
+.chapter-list::-webkit-scrollbar,
+.rail-outline-list::-webkit-scrollbar,
+.rail-entity-list::-webkit-scrollbar,
+.rail-file-list::-webkit-scrollbar,
+.rail-memory-list::-webkit-scrollbar,
+.rail-foreshadow-list::-webkit-scrollbar,
+.chat-agent-shell .agent-conversation::-webkit-scrollbar,
+.writing-body textarea::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.chapter-list::-webkit-scrollbar-thumb,
+.rail-outline-list::-webkit-scrollbar-thumb,
+.rail-entity-list::-webkit-scrollbar-thumb,
+.rail-file-list::-webkit-scrollbar-thumb,
+.rail-memory-list::-webkit-scrollbar-thumb,
+.rail-foreshadow-list::-webkit-scrollbar-thumb,
+.chat-agent-shell .agent-conversation::-webkit-scrollbar-thumb,
+.writing-body textarea::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-muted) 28%, transparent);
+}
+
+.chapter-list::-webkit-scrollbar-thumb:hover,
+.rail-file-list::-webkit-scrollbar-thumb:hover,
+.chat-agent-shell .agent-conversation::-webkit-scrollbar-thumb:hover,
+.writing-body textarea::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text-muted) 48%, transparent);
+}
+
+/* 移动端窄屏保护：避免桌面端合并栏溢出 */
+@media (max-width: 760px) {
+  .editor-document-tabs {
+    padding: 0 8px;
+    gap: 6px;
+  }
+
+  .editor-tabs-actions .editor-status {
+    display: none;
+  }
+
+  .writing-body {
+    padding: 18px 0 10px;
+  }
+
+  .writing-footer {
+    margin: 0;
+  }
+}
+
+/* 暗色主题对齐：保证双排分段标签、合并顶栏与文件树在夜间模式下同样锐利 */
+html[data-theme='dark'] .editor-page .rail-tabs {
+  background: var(--ide-panel);
+  border-bottom-color: var(--ide-line);
+}
+
+html[data-theme='dark'] .editor-page .rail-tabs button:hover {
+  color: var(--ide-text);
+  background: var(--ide-hover);
+}
+
+html[data-theme='dark'] .editor-page .rail-tabs button.active {
+  color: var(--ide-text);
+  background: var(--ide-active);
+  border-color: var(--ide-line-strong);
+  box-shadow: none;
+}
+
+html[data-theme='dark'] .app-shell.sidebar-collapsed .nav-item.active {
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+}
+
+html[data-theme='dark'] .editor-document-tabs {
+  background: var(--ide-panel);
+  border-bottom-color: var(--ide-line);
+}
+
+html[data-theme='dark'] .workspace-file-heading .workspace-file-pill {
+  color: var(--brand);
+  background: var(--brand-soft);
+}
+
+html[data-theme='dark'] .workspace-file-heading .workspace-file-pill.readonly {
+  color: var(--accent-warm);
+  background: color-mix(in srgb, var(--accent-warm) 18%, transparent);
+}
+
+html[data-theme='dark'] .ws-tree-file-row.active {
+  background: var(--brand-soft);
+}
+
+html[data-theme='dark'] .ws-tree-file-row.active .ws-tree-file-open {
+  color: var(--brand-strong);
+}
