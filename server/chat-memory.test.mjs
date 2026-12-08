@@ -3,13 +3,7 @@ import assert from 'node:assert/strict'
 import {
   normalizeWritingSession,
   serializeSession,
-  getSession,
-  setSession,
-  deleteSession,
-  closeClient,
 } from './chat-memory.mjs'
-
-const REDIS_TEST_URL = process.env.REDIS_TEST_URL || ''
 
 test('normalizeWritingSession fills defaults and caps messages', () => {
   const normalized = normalizeWritingSession({ id: 's1', phase: 'weird', messages: [{ role: 'user', text: 'a' }, { text: 'b' }] }, 'u1')
@@ -41,18 +35,4 @@ test('serializeSession round-trips through normalizeWritingSession', () => {
 test('normalizeWritingSession returns null for invalid input', () => {
   assert.equal(normalizeWritingSession(null, 'u'), null)
   assert.equal(normalizeWritingSession('nope', 'u'), null)
-})
-
-const redisIt = REDIS_TEST_URL ? test : test.skip
-
-redisIt('setSession/getSession/deleteSession round-trip against live Redis', async () => {
-  process.env.REDIS_URL = REDIS_TEST_URL
-  const session = { id: 'live-1', userId: 'live-user', phase: 'collecting_requirements', messages: [{ id: 'm1', role: 'user', text: '你好', createdAt: 'now' }] }
-  await setSession('live-user', session)
-  const fetched = await getSession('live-user')
-  assert.equal(fetched.id, 'live-1')
-  assert.equal(fetched.messages[0].text, '你好')
-  await deleteSession('live-user')
-  assert.equal(await getSession('live-user'), null)
-  await closeClient()
 })

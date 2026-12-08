@@ -1,7 +1,7 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { currentWorkspaceRoot } from './workspace-runtime.mjs'
-import { listChapters, readWorkspaceMeta, readWorkspaceText, resolveInside } from './workspace-store.mjs'
+import { listChapters, readWorkspaceMeta, readWorkspaceState, readWorkspaceText, resolveInside } from './workspace-store.mjs'
 
 const STORY_MEMORY_ORDER = new Map(['canon_fact', 'world_rule', 'character_state', 'voice_habit', 'event', 'chapter_summary'].map((type, index) => [type, index]))
 
@@ -336,10 +336,57 @@ export function resolveStoryAttachments(db, project, userId, attachments) {
   }).filter((item) => item.name && item.content)
 }
 
+async function loadWorkspaceStructuredData(db, project) {
+  const root = currentWorkspaceRoot()
+  if (root && String(project?.id) === String(root)) {
+    const workspace = { root, meta: null }
+    const [rawForeshadows, rawMemories, rawGraph] = await Promise.all([
+      readWorkspaceState(workspace, 'foreshadows', null),
+      readWorkspaceState(workspace, 'memories', null),
+      readWorkspaceState(workspace, 'relationships', null),
+    ])
+    const foreshadows = Array.isArray(rawForeshadows)
+      ? rawForeshadows
+      : (db.foreshadows || []).filter((item) => item.userId === project.userId && item.projectId === project.id)
+    const memories = Array.isArray(rawMemories)
+      ? rawMemories
+      : (db.storyMemories || []).filter((item) => item.userId === project.userId && item.projectId === project.id)
+    const relationshipGraph = rawGraph && typeof rawGraph === 'object' && !Array.isArray(rawGraph)
+      ? { nodes: Array.isArray(rawGraph.nodes) ? rawGraph.nodes : [], edges: Array.isArray(rawGraph.edges) ? rawGraph.edges : [] }
+      : (db.relationshipGraphs?.[project.id] || { nodes: [], edges: [] })
+    return { foreshadows, memories, relationshipGraph }
+  }
+  return {
+    foreshadows: (db.foreshadows || []).filter((item) => item.userId === project.userId && item.projectId === project.id),
+    memories: (db.storyMemories || []).filter((item) => item.userId === project.userId && item.projectId === project.id),
+    relationshipGraph: db.relationshipGraphs?.[project.id] || { nodes: [], edges: [] },
+  }
+}
+
+async function resolveStoryAttachmentsForWorkspace(db, project, userId, attachments) {
+  if (!Array.isArray(attachments) || !attachments.length) return []
+  const root = currentWorkspaceRoot()
+  if (!root || String(project?.id) !== String(root)) {
+    return resolveStoryAttachments(db, project, userId, attachments)
+  }
+  const chapters = await workspaceChapters({ root, meta: null })
+  const drafts = await draftMapForWorkspace(chapters)
+  const { foreshadows, memories } = await loadWorkspaceStructuredData(db, project)
+  const shadowDb = {
+    ...db,
+    chapters: { ...(db.chapters || {}), [project.id]: chapters },
+    drafts: { ...(db.drafts || {}), [project.id]: drafts },
+    foreshadows: foreshadows.map((item) => ({ ...item, userId, projectId: project.id })),
+    storyMemories: memories.map((item) => ({ ...item, userId, projectId: project.id })),
+  }
+  return resolveStoryAttachments(shadowDb, project, userId, attachments)
+}
+
 export async function buildWritingContext(db, project, chapter, instruction = '') {
   const chapters = await resolveChapters(db, project)
   const chapterIndex = chapters.findIndex((item) => String(item.id) === String(chapter.id))
   const drafts = await draftMapForWorkspace(chapters)
+  const { foreshadows: projectForeshadows, memories: allProjectMemories, relationshipGraph } = await loadWorkspaceStructuredData(db, project)
   const previousChapters = chapters
     .slice(Math.max(0, chapterIndex - 6), chapterIndex)
     .map((item) => ({
@@ -356,13 +403,12 @@ export async function buildWritingContext(db, project, chapter, instruction = ''
     .sort((left, right) => Number(Boolean(right.pinned)) - Number(Boolean(left.pinned)) || String(right.updatedAt || '').localeCompare(String(left.updatedAt || '')))
     .slice(0, 20)
     .map((idea) => ({ label: idea.label, title: idea.title, body: contextExcerpt(idea.body, 500), tags: idea.tags || [] }))
-  const unresolvedForeshadows = db.foreshadows
-    .filter((item) => item.userId === project.userId && item.projectId === project.id && !['resolved', 'abandoned'].includes(item.status))
+  const unresolvedForeshadows = projectForeshadows
+    .filter((item) => !['resolved', 'abandoned'].includes(item.status))
     .sort((left, right) => Number(right.importance || 0) - Number(left.importance || 0))
     .slice(0, 20)
     .map((item) => ({ title: item.title, content: contextExcerpt(item.content, 700), status: item.status, targetChapterId: item.targetChapterId || null }))
-  const projectMemories = (db.storyMemories || [])
-    .filter((item) => item.userId === project.userId && item.projectId === project.id && item.status !== 'archived')
+  const projectMemories = allProjectMemories.filter((item) => item.status !== 'archived')
   const summaries = chapterSummaryMap(projectMemories)
   const priorChapters = chapters.slice(0, Math.max(0, chapterIndex))
   const nearChapters = priorChapters.slice(-3).map((item) => ({
@@ -411,7 +457,7 @@ export async function buildWritingContext(db, project, chapter, instruction = ''
     storyMemory,
     materials,
     unresolvedForeshadows,
-    relationshipGraph: db.relationshipGraphs?.[project.id] || { nodes: [], edges: [] },
+    relationshipGraph,
   }
 }
 
@@ -441,7 +487,7 @@ export async function enrichStoryAgentPayload(db, userId, payload, instruction =
       storyFiles: await buildStoryFiles(db, project, null, instruction),
       relationshipGraph: db.relationshipGraphs?.[project.id] || { nodes: [], edges: [] },
     }
-  const attachedFiles = resolveStoryAttachments(db, project, userId, payload.attached_files)
+  const attachedFiles = await resolveStoryAttachmentsForWorkspace(db, project, userId, payload.attached_files)
   const requestedPolicy = payload.tool_policy && typeof payload.tool_policy === 'object' ? payload.tool_policy : {}
   const toolPolicy = {
     version: 1,
@@ -467,15 +513,16 @@ async function enrichForWorkspace(db, payload, workspace, chapterId, instruction
     tone: workspace.meta?.premise || '',
   }
   const writingContext = await buildWritingContext(db, project, chapter || { id: null, title: '', outline: '', state: 'draft' }, instruction)
+  const attachedFiles = await resolveStoryAttachmentsForWorkspace(db, project, project.userId, payload.attached_files)
   const requestedPolicy = payload.tool_policy && typeof payload.tool_policy === 'object' ? payload.tool_policy : {}
   return {
     ...payload,
-    attached_files: [],
+    attached_files: attachedFiles,
     writing_context: writingContext,
     tool_policy: {
       version: 1,
       readProjectContext: 'allow',
-        mutateStoryData: requestedPolicy.mutateStoryData === 'allow' ? 'allow' : 'propose',
+      mutateStoryData: requestedPolicy.mutateStoryData === 'allow' ? 'allow' : 'propose',
       deleteStoryData: 'deny',
       localShell: 'allow',
     },

@@ -87,7 +87,6 @@ import {
   Zap,
 } from 'lucide-react'
 import { api } from './api'
-import { isDesktopShell, pickWorkspaceFolder } from './platform.mjs'
 import { buildEditHunks, composeAcceptedText } from './edit-proposal.mjs'
 import { EDITOR_AGENT_COMMANDS, parseCompactCommandArgs, parseSlashCommand, resolveSelection } from './agent-commands.mjs'
 import {
@@ -123,11 +122,16 @@ import {
   DEFAULT_EDITOR_PREFERENCES,
   EDITOR_FONT_SIZES,
   EDITOR_LINE_HEIGHTS,
+  isDesktopShell,
   mergeEditorPreferences,
+  pickWorkspaceFolder,
   readEditorPreferences,
   resolveEditorTheme,
+  revealWorkspaceInFileManager,
   saveTextDocument,
   sendAgentNotification,
+  setDesktopWindowTitle,
+  subscribeDesktopEvents,
   writeEditorPreferences,
 } from './platform.mjs'
 
@@ -410,17 +414,37 @@ function parseSmartProposal(response) {
 }
 
 
-function WorkspacePicker({ recent, error, busy, onOpen }) {
+function DesktopDropOverlay() {
+  return (
+    <div className="desktop-drop-overlay" role="status" aria-live="polite">
+      <div className="desktop-drop-card">
+        <FolderOpen size={28} strokeWidth={1.7} />
+        <strong>松开鼠标打开作品工作区</strong>
+        <span>支持拖入作品文件夹或其中的 Markdown 文件</span>
+      </div>
+    </div>
+  )
+}
+
+function WorkspacePicker({ recent, error, busy, canCancel = false, isDragging = false, onOpen, onCancel, onRemoveRecent }) {
   const [path, setPath] = useState('')
   const desktop = isDesktopShell()
   return (
     <div className="workspace-picker">
       <div className="workspace-picker-inner">
+        {canCancel && (
+          <div className="workspace-picker-top">
+            <button type="button" className="secondary-button" disabled={busy} onClick={onCancel}>
+              <ArrowLeft size={15} />
+              返回当前工作区
+            </button>
+          </div>
+        )}
         <div className="workspace-picker-brand">
           <span className="brand-mark"><span>叙</span></span>
           <div>
             <h1>叙事工坊</h1>
-            <p>打开一个本地文件夹开始写作。文件夹里的 Markdown 就是你的作品，可以用任何编辑器修改。</p>
+            <p>打开一个本地文件夹开始写作。文件夹里的 Markdown 就是你的作品，可以用任何编辑器同时修改。</p>
           </div>
         </div>
 
@@ -439,7 +463,7 @@ function WorkspacePicker({ recent, error, busy, onOpen }) {
                 className="primary-button"
                 disabled={busy}
                 onClick={async () => {
-                  const selected = await pickWorkspaceFolder()
+                  const selected = await pickWorkspaceFolder({ title: '选择作品工作区', buttonLabel: '打开' })
                   if (selected) onOpen({ path: selected })
                 }}
               >
@@ -451,7 +475,7 @@ function WorkspacePicker({ recent, error, busy, onOpen }) {
                 className="secondary-button"
                 disabled={busy}
                 onClick={async () => {
-                  const selected = await pickWorkspaceFolder()
+                  const selected = await pickWorkspaceFolder({ title: '选择新建作品所在文件夹', buttonLabel: '新建并打开' })
                   if (selected) onOpen({ path: selected, create: true })
                 }}
               >
@@ -466,7 +490,7 @@ function WorkspacePicker({ recent, error, busy, onOpen }) {
                 <input
                   value={path}
                   onChange={(event) => setPath(event.target.value)}
-                  placeholder="例如 /Users/你/Documents/我的小说"
+                  placeholder="例如 D:\Novels\我的小说 或 /Users/你/Documents/我的小说"
                   spellCheck={false}
                   disabled={busy}
                 />
@@ -486,20 +510,10 @@ function WorkspacePicker({ recent, error, busy, onOpen }) {
               </button>
             </>
           )}
-          <button type="submit" className="primary-button" disabled={busy || !path.trim()}>
-            {busy ? <LoaderCircle size={16} className="spin" /> : <FolderOpen size={16} />}
-            打开
-          </button>
-          <button
-            type="button"
-            className="secondary-button"
-            disabled={busy || !path.trim()}
-            onClick={() => onOpen({ path: path.trim(), create: true })}
-          >
-            <Plus size={16} />
-            新建作品
-          </button>
         </form>
+        {desktop && (
+          <p className="workspace-picker-hint">提示：也可以直接将作品文件夹拖入此窗口，或按 Ctrl / ⌘ + O 打开。</p>
+        )}
         {error && <p className="workspace-error">{error}</p>}
 
         <div className="workspace-recent">
@@ -507,14 +521,31 @@ function WorkspacePicker({ recent, error, busy, onOpen }) {
           {recent.length ? (
             <ul>
               {recent.map((item) => (
-                <li key={item.path}>
-                  <button type="button" onClick={() => onOpen({ path: item.path })} disabled={busy}>
+                <li key={item.path} className="workspace-recent-row">
+                  <button
+                    type="button"
+                    className="workspace-recent-open"
+                    onClick={() => onOpen({ path: item.path })}
+                    disabled={busy}
+                  >
                     <FolderTree size={15} />
                     <span className="workspace-recent-copy">
                       <strong>{item.title || item.path}</strong>
                       <small>{item.path}</small>
                     </span>
                   </button>
+                  {typeof onRemoveRecent === 'function' && (
+                    <button
+                      type="button"
+                      className="workspace-recent-remove"
+                      title="从最近列表移除"
+                      aria-label={`移除 ${item.title || item.path}`}
+                      disabled={busy}
+                      onClick={() => onRemoveRecent(item.path)}
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
@@ -523,6 +554,7 @@ function WorkspacePicker({ recent, error, busy, onOpen }) {
           )}
         </div>
       </div>
+      {isDragging && <DesktopDropOverlay />}
     </div>
   )
 }
@@ -541,10 +573,14 @@ function App() {
   const [authError, setAuthError] = useState('')
   // 本地工作区：未打开时先让用户选文件夹，其余交互与旧界面完全一致。
   const [workspaceInfo, setWorkspaceInfo] = useState(null)
+  const [previousWorkspace, setPreviousWorkspace] = useState(null)
   const [workspaceLoading, setWorkspaceLoading] = useState(true)
   const [workspaceError, setWorkspaceError] = useState('')
   const [recentWorkspaces, setRecentWorkspaces] = useState([])
   const [workspaceBusy, setWorkspaceBusy] = useState(false)
+  const [desktopDragging, setDesktopDragging] = useState(false)
+  const desktopDialogOpenRef = useRef(false)
+  const desktopHandlersRef = useRef({})
   const [activeSection, setActiveSection] = useState('editor')
   const [projects, setProjects] = useState([])
   const [activeProject, setActiveProject] = useState(null)
@@ -849,14 +885,100 @@ function App() {
 
   useEffect(() => {
     function handleKeydown(event) {
-      if ((event.metaKey || event.ctrlKey) && event.key === 'k') {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return
+      const key = String(event.key || '').toLowerCase()
+      // 桌面壳里 CmdOrCtrl+K / O / B 由原生菜单统一派发，避免重复触发。
+      if (isDesktopShell()) return
+      if (key === 'k') {
         event.preventDefault()
         setSearchOpen((open) => !open)
+      } else if (key === 'b' && workspaceInfo) {
+        event.preventDefault()
+        setSidebarCollapsed((collapsed) => !collapsed)
+      } else if (key === 'o' && !event.shiftKey) {
+        event.preventDefault()
+        void desktopHandlersRef.current.switchWorkspace?.()
       }
     }
     window.addEventListener('keydown', handleKeydown)
     return () => window.removeEventListener('keydown', handleKeydown)
+  }, [workspaceInfo])
+
+  useEffect(() => {
+    const title = workspaceInfo
+      ? `${activeProject?.title || workspaceInfo?.meta?.title || '叙事工坊'} — 叙事工坊`
+      : '叙事工坊'
+    void setDesktopWindowTitle(title)
+  }, [activeProject?.title, workspaceInfo])
+
+  useEffect(() => {
+    return subscribeDesktopEvents({
+      onMenuAction: (action) => {
+        if (action === 'open-workspace') void desktopHandlersRef.current.pickAndOpen?.({ create: false })
+        else if (action === 'new-workspace') void desktopHandlersRef.current.pickAndOpen?.({ create: true })
+        else if (action === 'switch-workspace') void desktopHandlersRef.current.switchWorkspace?.()
+        else if (action === 'close-workspace') void desktopHandlersRef.current.closeWorkspace?.()
+        else if (action === 'save-draft') void desktopHandlersRef.current.saveDraft?.()
+        else if (action === 'reveal-workspace') void desktopHandlersRef.current.revealWorkspace?.()
+        else if (action === 'toggle-sidebar') setSidebarCollapsed((collapsed) => !collapsed)
+        else if (action === 'search' && desktopHandlersRef.current.hasWorkspace) setSearchOpen((open) => !open)
+      },
+      onDragState: (active) => setDesktopDragging(Boolean(active)),
+      onDropPaths: (paths) => {
+        const target = paths?.[0]
+        if (target) void desktopHandlersRef.current.openWorkspaceFolder?.({ path: target })
+      },
+    })
   }, [])
+
+  // 工作区即真相：切回应用窗口时自动核对磁盘章节与当前章正文，同步外部编辑器改动。
+  useEffect(() => {
+    if (!workspaceInfo?.root || !activeProject?.id || !user) return undefined
+    let syncing = false
+    const handleFocus = async () => {
+      if (syncing || draftLoading) return
+      const projectId = activeProject.id
+      const chapterId = activeChapterId
+      const expectedKey = chapterId != null ? `${projectId}:${chapterId}` : ''
+      syncing = true
+      try {
+        const [chapterResponse, projectResponse] = await Promise.all([
+          api.getChapters(projectId),
+          api.getProject(projectId),
+        ])
+        const diskChapters = chapterResponse.chapters || []
+        setChapters(diskChapters)
+        if (projectResponse.project) {
+          setProjects((current) => current.map((project) => project.id === projectResponse.project.id ? projectResponse.project : project))
+          setActiveProject((current) => current?.id === projectResponse.project.id ? projectResponse.project : current)
+        }
+        if (chapterId != null && activeDraftKeyRef.current === expectedKey && diskChapters.some((item) => String(item.id) === String(chapterId))) {
+          const draftResponse = await api.getChapterDraft(projectId, chapterId)
+          const diskContent = draftResponse.content || ''
+          if (activeDraftKeyRef.current === expectedKey && diskContent !== savedDraftRef.current) {
+            if (draftRef.current === savedDraftRef.current) {
+              setDraft(diskContent)
+              draftRef.current = diskContent
+              savedDraftRef.current = diskContent
+              setDraftStatus('saved')
+              api.getChapterHistory(projectId, chapterId)
+                .then((historyResponse) => setHistorySnapshots(historyResponse.snapshots || []))
+                .catch(() => undefined)
+              setToast('已同步外部编辑器修改')
+            } else {
+              setToast('检测到外部编辑器修改了当前章节，已保留本地未保存内容')
+            }
+          }
+        }
+      } catch {
+        // 静默忽略切窗同步失败，避免打断写作。
+      } finally {
+        syncing = false
+      }
+    }
+    window.addEventListener('focus', handleFocus)
+    return () => window.removeEventListener('focus', handleFocus)
+  }, [activeChapterId, activeProject?.id, draftLoading, user, workspaceInfo?.root])
 
   const currentProject = projects.find((project) => project.id === activeProject?.id) || projects[0] || null
   const activeChapter = useMemo(() => chapters.find((chapter) => String(chapter.id) === String(activeChapterId)) || null, [activeChapterId, chapters])
@@ -1535,17 +1657,77 @@ function App() {
   }
 
   async function switchWorkspace() {
-    // 不清空服务端工作区：只让界面回到选择页，用户取消时还能返回。
+    if (hasUnsavedDraft) {
+      try {
+        await saveDraft({ silent: true })
+      } catch {
+        return
+      }
+    }
+    // 不清空服务端工作区：记住当前工作区，用户取消时可一键返回。
+    if (workspaceInfo) setPreviousWorkspace(workspaceInfo)
+    setWorkspaceError('')
     const listing = await api.getWorkspace().catch(() => null)
     setRecentWorkspaces(listing?.recent || [])
     setWorkspaceInfo(null)
   }
 
+  async function closeWorkspace() {
+    if (hasUnsavedDraft) {
+      try {
+        await saveDraft({ silent: true })
+      } catch {
+        return
+      }
+    }
+    await api.closeWorkspace().catch(() => undefined)
+    setPreviousWorkspace(null)
+    setWorkspaceError('')
+    const listing = await api.getWorkspace().catch(() => null)
+    setRecentWorkspaces(listing?.recent || [])
+    setWorkspaceInfo(null)
+  }
+
+  function cancelWorkspaceSwitch() {
+    if (!previousWorkspace) return
+    setWorkspaceError('')
+    setWorkspaceInfo(previousWorkspace)
+    setPreviousWorkspace(null)
+  }
+
+  async function removeRecentWorkspace(targetPath) {
+    try {
+      const response = await api.removeRecentWorkspace(targetPath)
+      setRecentWorkspaces(response?.recent || [])
+    } catch (error) {
+      setWorkspaceError(error.message || '移除失败')
+    }
+  }
+
+  async function revealWorkspace() {
+    const target = workspaceInfo?.root || previousWorkspace?.root
+    if (!target) return
+    try {
+      const ok = await revealWorkspaceInFileManager(target)
+      if (!ok) setToast(`当前工作区路径：${target}`)
+    } catch (error) {
+      setToast(error.message || '无法打开文件管理器')
+    }
+  }
+
   async function openWorkspaceFolder(input) {
+    if (hasUnsavedDraft) {
+      try {
+        await saveDraft({ silent: true })
+      } catch {
+        return
+      }
+    }
     setWorkspaceBusy(true)
     setWorkspaceError('')
     try {
       const response = await api.openWorkspace(input)
+      setPreviousWorkspace(null)
       setWorkspaceInfo(response.workspace)
       const listing = await api.getWorkspace().catch(() => null)
       if (listing?.recent) setRecentWorkspaces(listing.recent)
@@ -1558,6 +1740,34 @@ function App() {
     }
   }
 
+  async function pickAndOpenWorkspace({ create = false } = {}) {
+    if (desktopDialogOpenRef.current || workspaceBusy) return
+    if (!isDesktopShell()) {
+      await switchWorkspace()
+      return
+    }
+    desktopDialogOpenRef.current = true
+    try {
+      const selected = await pickWorkspaceFolder({
+        title: create ? '选择新建作品所在文件夹' : '选择作品工作区',
+        buttonLabel: create ? '新建并打开' : '打开',
+      })
+      if (selected) await openWorkspaceFolder({ path: selected, create })
+    } finally {
+      desktopDialogOpenRef.current = false
+    }
+  }
+
+  desktopHandlersRef.current = {
+    pickAndOpen: pickAndOpenWorkspace,
+    switchWorkspace,
+    closeWorkspace,
+    saveDraft,
+    revealWorkspace,
+    openWorkspaceFolder,
+    hasWorkspace: Boolean(workspaceInfo),
+  }
+
   if (workspaceLoading || authLoading) {
     return <div className="auth-loading"><div className="brand-mark"><span>叙</span></div><LoaderCircle size={20} className="spin" /><span>正在恢复创作空间</span></div>
   }
@@ -1568,7 +1778,11 @@ function App() {
         recent={recentWorkspaces}
         error={workspaceError}
         busy={workspaceBusy}
+        canCancel={Boolean(previousWorkspace)}
+        isDragging={desktopDragging}
         onOpen={openWorkspaceFolder}
+        onCancel={cancelWorkspaceSwitch}
+        onRemoveRecent={removeRecentWorkspace}
       />
     )
   }
@@ -1627,17 +1841,21 @@ function App() {
             <span>{theme === 'dark' ? '日间模式' : '夜间模式'}</span>
           </button>
           <button className="nav-item" aria-label="设置" title={sidebarCollapsed ? '设置' : undefined} onClick={() => setSettingsCategory('appearance')}><Settings2 size={17} strokeWidth={1.8} /><span>设置</span></button>
-          <button className="nav-item" aria-label="退出登录" title={sidebarCollapsed ? '退出登录' : undefined} onClick={logout}><LogOut size={17} strokeWidth={1.8} /><span>退出登录</span></button>
+          <button className="nav-item" aria-label="切换工作区" title={sidebarCollapsed ? '切换工作区' : undefined} onClick={switchWorkspace}><FolderOpen size={17} strokeWidth={1.8} /><span>切换工作区</span></button>
           <div className="profile-chip" ref={profileMenuRef}>
             <div className="avatar">{user.name.slice(0, 1)}</div>
-            <div className="profile-copy"><strong>{user.name}</strong><span>{user.email}</span></div>
-            <button type="button" className={`profile-more-button ${profileMenuOpen ? 'active' : ''}`} aria-label="打开账户菜单" aria-expanded={profileMenuOpen} onClick={() => setProfileMenuOpen((open) => !open)}><MoreHorizontal size={16} /></button>
+            <div className="profile-copy"><strong>{user.name}</strong><span>本地工作区</span></div>
+            <button type="button" className={`profile-more-button ${profileMenuOpen ? 'active' : ''}`} aria-label="打开工作区菜单" aria-expanded={profileMenuOpen} onClick={() => setProfileMenuOpen((open) => !open)}><MoreHorizontal size={16} /></button>
             {profileMenuOpen && <div className="profile-menu" role="menu">
-              <div className="profile-menu-heading"><div className="avatar small">{user.name.slice(0, 1)}</div><span><strong>{user.name}</strong><small>{user.email}</small></span></div>
-              <button type="button" role="menuitem" onClick={() => { setProfileMenuOpen(false); selectSection('profile') }}><UserRound size={14} /><span>个人中心</span></button>
+              <div className="profile-menu-heading"><div className="avatar small">{user.name.slice(0, 1)}</div><span><strong>{workspaceInfo?.meta?.title || user.name}</strong><small>{workspaceInfo?.root || '本地工作区'}</small></span></div>
+              <button type="button" role="menuitem" onClick={() => { setProfileMenuOpen(false); selectSection('profile') }}><UserRound size={14} /><span>创作概览</span></button>
               <button type="button" role="menuitem" onClick={() => { setProfileMenuOpen(false); setSettingsCategory('appearance') }}><Settings2 size={14} /><span>设置</span></button>
+              {isDesktopShell() && workspaceInfo?.root && (
+                <button type="button" role="menuitem" onClick={() => { setProfileMenuOpen(false); void revealWorkspace() }}><FolderTree size={14} /><span>在文件管理器中打开</span></button>
+              )}
               <span className="profile-menu-divider" />
-              <button type="button" role="menuitem" className="danger" onClick={() => { setProfileMenuOpen(false); logout() }}><LogOut size={14} /><span>退出登录</span></button>
+              <button type="button" role="menuitem" onClick={() => { setProfileMenuOpen(false); void switchWorkspace() }}><FolderOpen size={14} /><span>切换工作区</span></button>
+              <button type="button" role="menuitem" className="danger" onClick={() => { setProfileMenuOpen(false); void closeWorkspace() }}><X size={14} /><span>关闭当前工作区</span></button>
             </div>}
           </div>
         </div>
@@ -1681,6 +1899,7 @@ function App() {
       {searchOpen && <SearchModal projects={projects} chapters={chapters} ideas={ideas} onClose={() => setSearchOpen(false)} onOpenProject={openProject} onSelectChapter={selectChapter} onNavigate={selectSection} />}
       {editProjectTarget && <EditProjectModal project={editProjectTarget} onClose={() => setEditProjectTarget(null)} onSave={(updates) => { editProject(editProjectTarget, updates); setEditProjectTarget(null) }} />}
       {toast && <div className={`toast ${toastKind(toast)}`} role="status" aria-live="polite">{toastKind(toast) === 'loading' ? <LoaderCircle size={16} className="spin" /> : toastKind(toast) === 'error' ? <Info size={16} /> : <Check size={16} />}{toast}</div>}
+      {desktopDragging && <DesktopDropOverlay />}
     </div>
   )
 }

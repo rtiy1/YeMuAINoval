@@ -32,9 +32,9 @@ jobs:
             artifact: yemu-novel-macos-arm64
             bundles: app,dmg
     # 默认只跑 Windows；需要 macOS 包时手动派发并勾选 macos。
-    # tag 触发时构建全部平台。
+    # tag 触发时构建全部平台，但 `v*-win*` 测试 tag 仅构建 Windows 以加速验证。
     if: >-
-      !startsWith(matrix.os, 'macos') || inputs.macos == true || github.event_name == 'push'
+      !startsWith(matrix.os, 'macos') || inputs.macos == true || (github.event_name == 'push' && !contains(github.ref_name, '-win'))
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -65,7 +65,7 @@ jobs:
       - name: Build web frontend and runtime
         run: |
           bun run build
-          bun scripts/prepare-runtime.mjs
+          bun scripts/prepare-runtime.mjs --verify
 
       - name: Verify runtime size
         shell: bash

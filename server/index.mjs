@@ -41,21 +41,30 @@ import {
   sanitizeModelSettings,
 } from './model-settings.mjs'
 import { parseAgentChoiceResponse } from '../src/editor-agent.mjs'
-import { closeWorkspaceRuntime, getRecentWorkspaces, initialWorkspace, rememberWorkspace, workspaceState } from './workspace-runtime.mjs'
+import { closeWorkspaceRuntime, forgetWorkspace, getRecentWorkspaces, initialWorkspace, rememberWorkspace, workspaceState } from './workspace-runtime.mjs'
 import { registerWorkspaceRoutes } from './workspace-routes.mjs'
 import {
+  applyStoryArtifactsToWorkspace,
   createHistorySnapshot,
   createWorkspaceChapter,
   deleteWorkspaceChapter,
+  importChaptersToWorkspace,
   isWorkspaceProjectId,
   readChapterContent,
+  readWorkspaceForeshadows,
+  readWorkspaceMemories,
+  readWorkspaceRelationships,
   renameWorkspaceChapter,
   updateWorkspaceMeta,
   workspaceChapterHistory,
-  workspaceRoot,
   workspaceChapterList,
+  workspaceDashboardStats,
   workspaceProject,
+  workspaceRoot,
   writeChapterContent,
+  writeWorkspaceForeshadows,
+  writeWorkspaceMemories,
+  writeWorkspaceRelationships,
 } from './workspace-adapter.mjs'
 
 const app = express()
@@ -111,8 +120,6 @@ app.use((req, res, next) => {
   }
   next()
 })
-app.use(express.json({ limit: '20mb' }))
-
 app.use(express.json({ limit: '20mb' }))
 
 function cleanText(value, field, maxLength) {
@@ -2288,6 +2295,16 @@ app.get('/api/ai/tasks/:taskId', async (req, res, next) => {
 
 app.post('/api/ai/tasks/:taskId/artifacts/apply', async (req, res, next) => {
   try {
+    let workspaceApplication = null
+    const precheckDb = await loadDb()
+    const precheckTask = precheckDb.writingTasks.find((item) => item.id === req.params.taskId && item.userId === req.user.id)
+    if (precheckTask && precheckTask.pendingArtifacts && precheckTask.artifactPreview && isWorkspaceProjectId(precheckTask.projectId)) {
+      workspaceApplication = await applyStoryArtifactsToWorkspace({
+        artifacts: precheckTask.pendingArtifacts,
+        timestamp: new Date().toISOString(),
+        root: precheckTask.projectId,
+      })
+    }
     const task = await updateDb((db) => {
       const current = db.writingTasks.find((item) => item.id === req.params.taskId && item.userId === req.user.id)
       if (!current) throw Object.assign(new Error('AI 任务不存在'), { status: 404 })
@@ -2296,7 +2313,7 @@ app.post('/api/ai/tasks/:taskId/artifacts/apply', async (req, res, next) => {
         throw Object.assign(new Error('这项资料变更已经失效或不存在'), { status: 409 })
       }
       const timestamp = new Date().toISOString()
-      const application = applyStoryArtifacts(db, {
+      const application = workspaceApplication || applyStoryArtifacts(db, {
         userId: current.userId,
         projectId: current.projectId,
         artifacts: current.pendingArtifacts,
@@ -2583,6 +2600,10 @@ app.get('/api/projects', async (req, res, next) => {
 
 app.get('/api/dashboard', async (req, res, next) => {
   try {
+    if (workspaceRoot()) {
+      res.json({ stats: await workspaceDashboardStats() })
+      return
+    }
     const db = await loadDb()
     res.json({ stats: dashboardStats(db, req.user.id) })
   } catch (error) {
@@ -2605,6 +2626,10 @@ app.get('/api/projects/:projectId', async (req, res, next) => {
 
 app.get('/api/projects/:projectId/relationships', async (req, res, next) => {
   try {
+    if (isWorkspaceProjectId(req.params.projectId)) {
+      res.json({ relationships: await readWorkspaceRelationships() })
+      return
+    }
     const db = await loadDb()
     findOr404(db, req.params.projectId, req.user.id)
     res.json({ relationships: db.relationshipGraphs?.[req.params.projectId] || { nodes: [], edges: [] } })
@@ -2618,6 +2643,11 @@ app.put('/api/projects/:projectId/relationships', async (req, res, next) => {
     const graph = relationshipGraph(req.body || {})
     if (!graph) throw Object.assign(new Error('关系图需要 nodes 或 edges 数据'), { status: 400 })
     const timestamp = new Date().toISOString()
+    if (isWorkspaceProjectId(req.params.projectId)) {
+      const saved = await writeWorkspaceRelationships({ ...graph, updatedAt: timestamp })
+      res.json({ relationships: saved })
+      return
+    }
     const saved = await updateDb((db) => {
       findOr404(db, req.params.projectId, req.user.id)
       db.relationshipGraphs ||= {}
@@ -2683,6 +2713,14 @@ app.post('/api/projects/import', async (req, res, next) => {
     })
     if (totalCharacters > 10_000_000) throw Object.assign(new Error('单次导入正文不能超过 10,000,000 个字符'), { status: 400 })
 
+    if (workspaceRoot()) {
+      const result = await importChaptersToWorkspace({ title, type, genre, chapters: importedChapters })
+      await rememberWorkspace(workspaceRoot(), result.project.title)
+      if (workspaceState.current) workspaceState.current.meta = { ...workspaceState.current.meta, title: result.project.title, type, genre }
+      res.status(201).json(result)
+      return
+    }
+
     const timestamp = new Date().toISOString()
     const project = createProjectBase({ userId: req.user.id, title, type, genre, tone: '由本地文稿导入，可继续补充设定与创作基调', timestamp })
     const result = await updateDb((db) => {
@@ -2708,6 +2746,28 @@ app.post('/api/projects/import', async (req, res, next) => {
 
 app.patch('/api/projects/:projectId', async (req, res, next) => {
   try {
+    if (isWorkspaceProjectId(req.params.projectId)) {
+      const patch = {}
+      if (req.body.title !== undefined) patch.title = cleanText(req.body.title, '作品名', 80)
+      if (req.body.type !== undefined) patch.type = cleanEnum(req.body.type, '篇幅', PROJECT_TYPES)
+      if (req.body.genre !== undefined) patch.genre = cleanText(req.body.genre, '题材', 30)
+      if (req.body.style !== undefined) patch.style = cleanOptionalText(req.body.style, '流派', 80)
+      if (req.body.status !== undefined) patch.status = cleanEnum(req.body.status, '状态', PROJECT_STATUSES)
+      if (req.body.tone !== undefined) patch.premise = cleanText(req.body.tone, '创作基调', 2000)
+      if (req.body.premise !== undefined) patch.premise = cleanOptionalText(req.body.premise, '创作基调', 2000)
+      if (req.body.progress !== undefined) {
+        const progress = Number(req.body.progress)
+        if (!Number.isFinite(progress) || progress < 0 || progress > 100) throw Object.assign(new Error('完成度必须在 0 到 100 之间'), { status: 400 })
+        patch.progress = Math.round(progress)
+      }
+      const updated = await updateWorkspaceMeta(patch)
+      if (workspaceState.current) {
+        workspaceState.current.meta = { ...(workspaceState.current.meta || {}), ...patch }
+      }
+      if (patch.title) await rememberWorkspace(workspaceRoot(), patch.title)
+      res.json({ project: updated })
+      return
+    }
     const result = await updateDb((db) => {
       const project = findOr404(db, req.params.projectId, req.user.id)
       if (req.body.title !== undefined) project.title = cleanText(req.body.title, '作品名', 80)
@@ -2866,6 +2926,17 @@ app.delete('/api/projects/:projectId/chapters/:chapterId', async (req, res, next
 
 app.get('/api/projects/:projectId/draft', async (req, res, next) => {
   try {
+    if (isWorkspaceProjectId(req.params.projectId)) {
+      const chapters = await workspaceChapterList()
+      const chapter = chapters.find((item) => item.state === 'current') || chapters.at(-1) || chapters[0] || null
+      if (!chapter) {
+        res.json({ content: '', chapter: null })
+        return
+      }
+      const result = await readChapterContent(chapter.id)
+      res.json({ content: result?.content || '', chapter: result?.chapter || chapter })
+      return
+    }
     const db = await loadDb()
     const project = findOr404(db, req.params.projectId, req.user.id)
     const chapters = db.chapters[project.id] || []
@@ -2881,6 +2952,14 @@ app.put('/api/projects/:projectId/draft', async (req, res, next) => {
   try {
     if (typeof req.body?.content !== 'string') throw Object.assign(new Error('正文必须是文本'), { status: 400 })
     if (req.body.content.length > 500000) throw Object.assign(new Error('单章正文不能超过 500,000 个字符'), { status: 400 })
+    if (isWorkspaceProjectId(req.params.projectId)) {
+      const chapters = await workspaceChapterList()
+      let target = chapters.find((item) => item.state === 'current') || chapters.at(-1) || null
+      if (!target) target = await createWorkspaceChapter('第一章', '')
+      const result = await writeChapterContent(target.id, req.body.content)
+      res.json({ chapter: result.chapter, project: result.project, stats: result.stats, content: result.content, words: result.words })
+      return
+    }
     const result = await updateDb((db) => {
       const project = findOr404(db, req.params.projectId, req.user.id)
       const chapters = db.chapters[project.id] || []
@@ -2964,7 +3043,13 @@ app.put('/api/projects/:projectId/chapters/:chapterId/draft', async (req, res, n
     if (req.body.content.length > 500000) throw Object.assign(new Error('单章正文不能超过 500,000 个字符'), { status: 400 })
     if (isWorkspaceProjectId(req.params.projectId)) {
       const result = await writeChapterContent(req.params.chapterId, req.body.content)
-      res.json({ chapter: result.chapter, content: result.content, words: result.words })
+      res.json({
+        chapter: result.chapter,
+        project: result.project,
+        stats: result.stats,
+        content: result.content,
+        words: result.words,
+      })
       return
     }
     const result = await updateDb((db) => {
@@ -2980,8 +3065,17 @@ app.put('/api/projects/:projectId/chapters/:chapterId/draft', async (req, res, n
 
 app.get('/api/story-memories', async (req, res, next) => {
   try {
-    const db = await loadDb()
     const projectId = req.query.projectId ? String(req.query.projectId) : ''
+    const activeRoot = workspaceRoot()
+    if (activeRoot && (!projectId || isWorkspaceProjectId(projectId))) {
+      const memories = (await readWorkspaceMemories(activeRoot))
+        .sort((left, right) => (STORY_MEMORY_ORDER.get(left.type) ?? 99) - (STORY_MEMORY_ORDER.get(right.type) ?? 99)
+          || Number(right.importance || 0) - Number(left.importance || 0)
+          || String(right.updatedAt || '').localeCompare(String(left.updatedAt || '')))
+      res.json({ memories })
+      return
+    }
+    const db = await loadDb()
     if (projectId) findOr404(db, projectId, req.user.id)
     const memories = db.storyMemories
       .filter((item) => item.userId === req.user.id && (!projectId || item.projectId === projectId))
@@ -2996,6 +3090,27 @@ app.get('/api/story-memories', async (req, res, next) => {
 
 app.post('/api/story-memories', async (req, res, next) => {
   try {
+    const activeRoot = workspaceRoot()
+    if (activeRoot && (!req.body?.projectId || isWorkspaceProjectId(req.body.projectId))) {
+      const values = cleanStoryMemoryInput(req.body)
+      const timestamp = new Date().toISOString()
+      const sourceChapterId = req.body?.sourceChapterId == null || req.body?.sourceChapterId === ''
+        ? null
+        : String(req.body.sourceChapterId)
+      const created = {
+        id: crypto.randomUUID(),
+        userId: req.user.id,
+        projectId: activeRoot,
+        ...values,
+        sourceChapterId,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      }
+      const existing = await readWorkspaceMemories(activeRoot)
+      await writeWorkspaceMemories([created, ...existing], activeRoot)
+      res.status(201).json({ memory: created })
+      return
+    }
     const memory = await updateDb((db) => {
       const project = findOr404(db, req.body?.projectId, req.user.id)
       const created = createStoryMemoryRecord(db, req.user.id, project, req.body)
@@ -3012,6 +3127,39 @@ app.post('/api/story-memories/batch', async (req, res, next) => {
   try {
     if (!Array.isArray(req.body?.memories) || !req.body.memories.length) throw Object.assign(new Error('至少需要一条候选记忆'), { status: 400 })
     if (req.body.memories.length > 40) throw Object.assign(new Error('单次最多确认 40 条记忆'), { status: 400 })
+    const activeRoot = workspaceRoot()
+    if (activeRoot && (!req.body?.projectId || isWorkspaceProjectId(req.body.projectId))) {
+      const current = await readWorkspaceMemories(activeRoot)
+      const created = []
+      const updated = []
+      const timestamp = new Date().toISOString()
+      for (const input of req.body.memories) {
+        const replacingId = input?.replacesMemoryId || input?.replaces_memory_id
+        const existing = replacingId ? current.find((item) => item.id === replacingId) : null
+        if (existing) {
+          Object.assign(existing, cleanStoryMemoryInput(input), {
+            sourceChapterId: input?.sourceChapterId == null || input?.sourceChapterId === '' ? existing.sourceChapterId : String(input.sourceChapterId),
+            updatedAt: timestamp,
+          })
+          updated.push(existing)
+        } else {
+          const memory = {
+            id: crypto.randomUUID(),
+            userId: req.user.id,
+            projectId: activeRoot,
+            ...cleanStoryMemoryInput(input),
+            sourceChapterId: input?.sourceChapterId == null || input?.sourceChapterId === '' ? null : String(input.sourceChapterId),
+            createdAt: timestamp,
+            updatedAt: timestamp,
+          }
+          current.unshift(memory)
+          created.push(memory)
+        }
+      }
+      await writeWorkspaceMemories(current, activeRoot)
+      res.status(201).json({ created, updated })
+      return
+    }
     const result = await updateDb((db) => {
       const project = findOr404(db, req.body?.projectId, req.user.id)
       const created = []
@@ -3042,6 +3190,21 @@ app.post('/api/story-memories/batch', async (req, res, next) => {
 
 app.patch('/api/story-memories/:memoryId', async (req, res, next) => {
   try {
+    const activeRoot = workspaceRoot()
+    if (activeRoot) {
+      const list = await readWorkspaceMemories(activeRoot)
+      const current = list.find((item) => item.id === req.params.memoryId)
+      if (current) {
+        Object.assign(current, cleanStoryMemoryInput(req.body, { partial: true }))
+        if (req.body.sourceChapterId !== undefined) {
+          current.sourceChapterId = req.body.sourceChapterId == null || req.body.sourceChapterId === '' ? null : String(req.body.sourceChapterId)
+        }
+        current.updatedAt = new Date().toISOString()
+        await writeWorkspaceMemories(list, activeRoot)
+        res.json({ memory: current })
+        return
+      }
+    }
     const memory = await updateDb((db) => {
       const current = db.storyMemories.find((item) => item.id === req.params.memoryId && item.userId === req.user.id)
       if (!current) throw Object.assign(new Error('作品记忆不存在'), { status: 404 })
@@ -3059,6 +3222,15 @@ app.patch('/api/story-memories/:memoryId', async (req, res, next) => {
 
 app.delete('/api/story-memories/:memoryId', async (req, res, next) => {
   try {
+    const activeRoot = workspaceRoot()
+    if (activeRoot) {
+      const list = await readWorkspaceMemories(activeRoot)
+      if (list.some((item) => item.id === req.params.memoryId)) {
+        await writeWorkspaceMemories(list.filter((item) => item.id !== req.params.memoryId), activeRoot)
+        res.status(204).end()
+        return
+      }
+    }
     await updateDb((db) => {
       const exists = db.storyMemories.some((item) => item.id === req.params.memoryId && item.userId === req.user.id)
       if (!exists) throw Object.assign(new Error('作品记忆不存在'), { status: 404 })
@@ -3074,8 +3246,17 @@ app.post('/api/projects/:projectId/chapters/:chapterId/memory-candidates', async
   try {
     const db = await loadDb()
     const project = findOr404(db, req.params.projectId, req.user.id)
-    const chapter = chapterOr404(db, project, req.params.chapterId)
-    const content = draftMapFor(db, project.id)[String(chapter.id)] || ''
+    let chapter
+    let content
+    if (isWorkspaceProjectId(req.params.projectId)) {
+      const loaded = await readChapterContent(req.params.chapterId)
+      if (!loaded) throw Object.assign(new Error('章节不存在'), { status: 404 })
+      chapter = loaded.chapter
+      content = loaded.content
+    } else {
+      chapter = chapterOr404(db, project, req.params.chapterId)
+      content = draftMapFor(db, project.id)[String(chapter.id)] || ''
+    }
     if (!content.trim()) throw Object.assign(new Error('当前章节还没有正文'), { status: 400 })
     const payload = await runWithAiQuota(req.user.id, 'memory-extraction', async () => {
       const response = await invokeStoryAgent(req.user, {
@@ -3111,11 +3292,19 @@ app.post('/api/projects/:projectId/chapters/:chapterId/memory-candidates', async
 
 app.get('/api/foreshadows', async (req, res, next) => {
   try {
-    const db = await loadDb()
     const projectId = req.query.projectId ? String(req.query.projectId) : ''
-    if (projectId) findOr404(db, projectId, req.user.id)
     const status = req.query.status ? String(req.query.status) : ''
     if (status && !FORESHADOW_STATUSES.has(status)) throw Object.assign(new Error('伏笔状态无效'), { status: 400 })
+    const activeRoot = workspaceRoot()
+    if (activeRoot && (!projectId || isWorkspaceProjectId(projectId))) {
+      const foreshadows = (await readWorkspaceForeshadows(activeRoot))
+        .filter((item) => !status || item.status === status)
+        .sort((left, right) => Number(right.importance || 0) - Number(left.importance || 0) || String(right.updatedAt || '').localeCompare(String(left.updatedAt || '')))
+      res.json({ foreshadows })
+      return
+    }
+    const db = await loadDb()
+    if (projectId) findOr404(db, projectId, req.user.id)
     const foreshadows = db.foreshadows
       .filter((item) => item.userId === req.user.id && (!projectId || item.projectId === projectId) && (!status || item.status === status))
       .sort((left, right) => Number(right.importance || 0) - Number(left.importance || 0) || String(right.updatedAt || '').localeCompare(String(left.updatedAt || '')))
@@ -3129,13 +3318,39 @@ app.post('/api/foreshadows', async (req, res, next) => {
   try {
     const title = cleanText(req.body?.title, '伏笔标题', 120)
     const content = cleanText(req.body?.content, '伏笔内容', 2000)
+    const status = req.body?.status || 'planned'
+    if (!FORESHADOW_STATUSES.has(status)) throw Object.assign(new Error('伏笔状态无效'), { status: 400 })
+    const activeRoot = workspaceRoot()
+    if (activeRoot && (!req.body?.projectId || isWorkspaceProjectId(req.body.projectId))) {
+      const timestamp = new Date().toISOString()
+      const plantChapterId = req.body?.plantChapterId == null || req.body?.plantChapterId === '' ? null : String(req.body.plantChapterId)
+      const targetChapterId = req.body?.targetChapterId == null || req.body?.targetChapterId === '' ? null : String(req.body.targetChapterId)
+      const resolvedChapterId = req.body?.resolvedChapterId == null || req.body?.resolvedChapterId === '' ? null : String(req.body.resolvedChapterId)
+      const foreshadow = {
+        id: crypto.randomUUID(),
+        userId: req.user.id,
+        projectId: activeRoot,
+        title,
+        content,
+        status,
+        category: cleanOptionalText(req.body?.category, '伏笔分类', 40),
+        importance: cleanIntegerRange(req.body?.importance, '重要性', 1, 5, 3),
+        plantChapterId,
+        targetChapterId,
+        resolvedChapterId: status === 'resolved' ? resolvedChapterId : null,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      }
+      const existing = await readWorkspaceForeshadows(activeRoot)
+      await writeWorkspaceForeshadows([foreshadow, ...existing], activeRoot)
+      res.status(201).json({ foreshadow })
+      return
+    }
     const result = await updateDb((db) => {
       const project = findOr404(db, req.body?.projectId, req.user.id)
       const plantChapterId = req.body?.plantChapterId == null || req.body?.plantChapterId === '' ? null : String(chapterOr404(db, project, req.body.plantChapterId).id)
       const targetChapterId = req.body?.targetChapterId == null || req.body?.targetChapterId === '' ? null : String(chapterOr404(db, project, req.body.targetChapterId).id)
       const resolvedChapterId = req.body?.resolvedChapterId == null || req.body?.resolvedChapterId === '' ? null : String(chapterOr404(db, project, req.body.resolvedChapterId).id)
-      const status = req.body?.status || 'planned'
-      if (!FORESHADOW_STATUSES.has(status)) throw Object.assign(new Error('伏笔状态无效'), { status: 400 })
       const timestamp = new Date().toISOString()
       const foreshadow = {
         id: crypto.randomUUID(), userId: req.user.id, projectId: project.id, title, content,
@@ -3155,6 +3370,30 @@ app.post('/api/foreshadows', async (req, res, next) => {
 
 app.patch('/api/foreshadows/:foreshadowId', async (req, res, next) => {
   try {
+    const activeRoot = workspaceRoot()
+    if (activeRoot) {
+      const list = await readWorkspaceForeshadows(activeRoot)
+      const foreshadow = list.find((item) => item.id === req.params.foreshadowId)
+      if (foreshadow) {
+        if (req.body.title !== undefined) foreshadow.title = cleanText(req.body.title, '伏笔标题', 120)
+        if (req.body.content !== undefined) foreshadow.content = cleanText(req.body.content, '伏笔内容', 2000)
+        if (req.body.category !== undefined) foreshadow.category = cleanOptionalText(req.body.category, '伏笔分类', 40)
+        if (req.body.importance !== undefined) foreshadow.importance = cleanIntegerRange(req.body.importance, '重要性', 1, 5, 3)
+        if (req.body.status !== undefined) {
+          if (!FORESHADOW_STATUSES.has(req.body.status)) throw Object.assign(new Error('伏笔状态无效'), { status: 400 })
+          foreshadow.status = req.body.status
+        }
+        if (req.body.plantChapterId !== undefined) foreshadow.plantChapterId = req.body.plantChapterId == null || req.body.plantChapterId === '' ? null : String(req.body.plantChapterId)
+        if (req.body.targetChapterId !== undefined) foreshadow.targetChapterId = req.body.targetChapterId == null || req.body.targetChapterId === '' ? null : String(req.body.targetChapterId)
+        if (req.body.resolvedChapterId !== undefined) foreshadow.resolvedChapterId = req.body.resolvedChapterId == null || req.body.resolvedChapterId === '' ? null : String(req.body.resolvedChapterId)
+        if (foreshadow.status === 'resolved' && !foreshadow.resolvedChapterId && req.body.chapterId !== undefined) foreshadow.resolvedChapterId = String(req.body.chapterId)
+        if (foreshadow.status !== 'resolved') foreshadow.resolvedChapterId = null
+        foreshadow.updatedAt = new Date().toISOString()
+        await writeWorkspaceForeshadows(list, activeRoot)
+        res.json({ foreshadow })
+        return
+      }
+    }
     const result = await updateDb((db) => {
       const foreshadow = db.foreshadows.find((item) => item.id === req.params.foreshadowId && item.userId === req.user.id)
       if (!foreshadow) throw Object.assign(new Error('伏笔不存在'), { status: 404 })
@@ -3183,6 +3422,15 @@ app.patch('/api/foreshadows/:foreshadowId', async (req, res, next) => {
 
 app.delete('/api/foreshadows/:foreshadowId', async (req, res, next) => {
   try {
+    const activeRoot = workspaceRoot()
+    if (activeRoot) {
+      const list = await readWorkspaceForeshadows(activeRoot)
+      if (list.some((item) => item.id === req.params.foreshadowId)) {
+        await writeWorkspaceForeshadows(list.filter((item) => item.id !== req.params.foreshadowId), activeRoot)
+        res.status(204).end()
+        return
+      }
+    }
     await updateDb((db) => {
       const exists = db.foreshadows.some((item) => item.id === req.params.foreshadowId && item.userId === req.user.id)
       if (!exists) throw Object.assign(new Error('伏笔不存在'), { status: 404 })
@@ -3269,7 +3517,7 @@ app.delete('/api/ideas/:ideaId', async (req, res, next) => {
 
 // 工作区接口：本地工作区的打开/关闭、文件读写、章节与结构化状态。
 // 放在 /api 404 兜底之前注册，避免被兜底吞掉。
-registerWorkspaceRoutes(app, { workspaceState, getRecentWorkspaces, rememberWorkspace })
+registerWorkspaceRoutes(app, { workspaceState, getRecentWorkspaces, rememberWorkspace, forgetWorkspace })
 
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: '接口不存在' })

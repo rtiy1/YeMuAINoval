@@ -3,7 +3,8 @@ import { invokeStoryAgent, invokeStoryAgentDelegates, classifyTaskError } from '
 import { accumulateTaskUsage, archiveTaskReasoning } from './agent-thread.mjs'
 import { maybeCompactAgentThread } from './context-compaction.mjs'
 import { applyStoryArtifacts, summarizeStoryArtifacts } from './story-artifacts.mjs'
-import { updateDb } from './store.mjs'
+import { applyStoryArtifactsToWorkspace, isWorkspaceProjectId } from './workspace-adapter.mjs'
+import { loadDb, updateDb } from './store.mjs'
 import { publishTaskStreamEvent } from './task-stream.mjs'
 import { createDeltaRunLog, isDeltaRunLogEnabled, resumeAssistantTail } from './delta-run-log.mjs'
 
@@ -741,6 +742,27 @@ export async function executeWritingTask(taskId, {
     if (result?.result && typeof result.result === 'object' && !Array.isArray(result.result)) {
       delete result.result.response_continuation
     }
+    let workspaceArtifactApplication = null
+    const rawArtifacts = result?.result?.artifacts
+    const workspaceArtifactPreview = result?.status === 'completed' ? summarizeStoryArtifacts(rawArtifacts) : null
+    if (workspaceArtifactPreview) {
+      const snapshotDb = await loadDb()
+      const currentTask = snapshotDb.writingTasks.find((item) => item.id === taskId)
+      const mutationPolicy = currentTask?.input?.payload?.tool_policy?.mutateStoryData
+      if (currentTask
+        && currentTask.status !== 'cancelled'
+        && !currentTask.cancelRequested
+        && executionMatches(currentTask, executionId, prepared.executionGeneration)
+        && !pendingSteers(currentTask).length
+        && mutationPolicy !== 'propose'
+        && isWorkspaceProjectId(currentTask.projectId)) {
+        workspaceArtifactApplication = await applyStoryArtifactsToWorkspace({
+          artifacts: rawArtifacts,
+          timestamp: new Date().toISOString(),
+          root: currentTask.projectId,
+        })
+      }
+    }
     let finalOutcome = { status: 'completed' }
     await updateDb((db) => {
       const task = db.writingTasks.find((item) => item.id === taskId)
@@ -789,14 +811,15 @@ export async function executeWritingTask(taskId, {
       const artifacts = result?.result?.artifacts
       const mutationPolicy = task.input?.payload?.tool_policy?.mutateStoryData
       const artifactPreview = result.status === 'completed' ? summarizeStoryArtifacts(artifacts) : null
-      const artifactApplication = artifactPreview && mutationPolicy !== 'propose'
-        ? applyStoryArtifacts(db, {
-          userId: task.userId,
-          projectId: task.projectId,
-          artifacts,
-          timestamp,
-        })
-        : null
+      const artifactApplication = workspaceArtifactApplication
+        || (artifactPreview && mutationPolicy !== 'propose'
+          ? applyStoryArtifacts(db, {
+            userId: task.userId,
+            projectId: task.projectId,
+            artifacts,
+            timestamp,
+          })
+          : null)
       if (artifactPreview && mutationPolicy === 'propose') {
         task.pendingArtifacts = structuredClone(artifacts)
         task.artifactPreview = artifactPreview

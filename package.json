@@ -106,7 +106,6 @@
   "scripts": {
     "dev": "vite",
     "dev:api": "bun server/index.mjs",
-    "dev:worker": "bun server/ai-worker.mjs",
     "start": "bun server/index.mjs",
     "build": "vite build",
     "desktop:start": "bun scripts/desktop-start.mjs",
@@ -115,6 +114,7 @@
     "desktop:tauri:dev": "tauri dev",
     "desktop:tauri:build": "tauri build",
     "desktop:runtime": "bun scripts/prepare-runtime.mjs",
+    "desktop:runtime:verify": "bun scripts/prepare-runtime.mjs --verify",
     "desktop:icons": "tauri icon src-tauri/icons/app-icon.png",
     "import:legacy": "bun scripts/import-legacy.mjs",
     "test": "bun run test:unit",
@@ -123,7 +123,6 @@
     "preview": "vite preview",
     "yemu:dev": "bun run dev",
     "yemu:api": "bun run dev:api",
-    "yemu:worker": "bun run dev:worker",
     "yemu:build": "bun run build",
     "yemu:test": "bun run test",
     "core:dev": "bun --cwd=packages/coding-agent src/cli.ts",

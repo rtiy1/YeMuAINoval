@@ -22,6 +22,7 @@ import {
   readWorkspaceMeta,
   reconcileChapters,
   renameChapter,
+  resolveWorkspaceDir,
   workspaceSummary,
   writeWorkspaceMeta,
   writeWorkspaceState,
@@ -60,7 +61,7 @@ function knownChaptersFromBody(body) {
     .filter((item) => Number.isFinite(item.number) && item.path)
 }
 
-export function registerWorkspaceRoutes(app, { workspaceState, getRecentWorkspaces, rememberWorkspace }) {
+export function registerWorkspaceRoutes(app, { workspaceState, getRecentWorkspaces, rememberWorkspace, forgetWorkspace }) {
   const requireWorkspace = () => {
     const workspace = workspaceState.current
     if (!workspace) throw new WorkspaceError('尚未打开工作区', 409)
@@ -83,8 +84,9 @@ export function registerWorkspaceRoutes(app, { workspaceState, getRecentWorkspac
   }))
 
   app.post('/api/workspace/open', wrap(async (req, res) => {
-    const dir = String(req.body?.path || '').trim()
-    if (!dir) throw new WorkspaceError('请提供工作区路径')
+    const rawDir = String(req.body?.path || '').trim()
+    if (!rawDir) throw new WorkspaceError('请提供工作区路径')
+    const dir = req.body?.create === true ? rawDir : await resolveWorkspaceDir(rawDir)
     const workspace = await openWorkspace(dir, {
       create: req.body?.create === true,
       title: String(req.body?.title || '').trim(),
@@ -98,6 +100,13 @@ export function registerWorkspaceRoutes(app, { workspaceState, getRecentWorkspac
   app.post('/api/workspace/close', wrap(async (_req, res) => {
     workspaceState.current = null
     res.json({ workspace: null })
+  }))
+
+  app.delete('/api/workspace/recent', wrap(async (req, res) => {
+    const target = String(req.body?.path || req.query.path || '').trim()
+    if (!target) throw new WorkspaceError('请提供要移除的工作区路径')
+    if (typeof forgetWorkspace === 'function') await forgetWorkspace(target)
+    res.json({ recent: await getRecentWorkspaces() })
   }))
 
   app.get('/api/workspace/tree', wrap(async (_req, res) => {

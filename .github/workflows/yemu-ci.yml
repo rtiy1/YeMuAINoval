@@ -73,7 +73,7 @@ jobs:
 
       - name: Check desktop runtime bundle
         run: |
-          bun scripts/prepare-runtime.mjs
+          bun scripts/prepare-runtime.mjs --verify
           size=$(du -sm .server-runtime | cut -f1)
           echo "Runtime bundle: ${size}MB"
           if [ "$size" -gt 80 ]; then

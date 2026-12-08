@@ -224,6 +224,7 @@ export const api = {
   getWorkspace: () => request('/workspace'),
   openWorkspace: (input) => request('/workspace/open', { method: 'POST', body: JSON.stringify(input) }),
   closeWorkspace: () => request('/workspace/close', { method: 'POST' }),
+  removeRecentWorkspace: (path) => request('/workspace/recent', { method: 'DELETE', body: JSON.stringify({ path }) }),
   getWorkspaceTree: () => request('/workspace/tree'),
   reconcileWorkspace: (knownChapters = []) => request('/workspace/reconcile', { method: 'POST', body: JSON.stringify({ knownChapters }) }),
   getWorkspaceMeta: () => request('/workspace/meta'),

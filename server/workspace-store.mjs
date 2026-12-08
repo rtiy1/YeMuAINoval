@@ -130,12 +130,16 @@ async function writeJsonAtomic(filePath, value) {
 function normalizeMeta(value, fallbackTitle = '未命名作品') {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
   const timestamp = new Date().toISOString()
+  const rawProgress = Number(source.progress)
+  const progress = Number.isFinite(rawProgress) ? Math.min(100, Math.max(0, Math.round(rawProgress))) : 0
   return {
     version: META_VERSION,
     title: String(source.title || fallbackTitle).trim().slice(0, 160) || fallbackTitle,
     type: String(source.type || '长篇').slice(0, 20),
     genre: String(source.genre || '').slice(0, 30),
     style: String(source.style || '').slice(0, 80),
+    status: String(source.status || '连载中').slice(0, 20),
+    progress,
     premise: String(source.premise ?? source.tone ?? '').slice(0, 2000),
     createdAt: typeof source.createdAt === 'string' ? source.createdAt : timestamp,
     updatedAt: typeof source.updatedAt === 'string' ? source.updatedAt : timestamp,
@@ -167,6 +171,23 @@ export async function isWorkspaceDir(dir) {
   }
   const shortForm = await stat(path.join(root, SHORT_FORM_BODY)).catch(() => null)
   return Boolean(shortForm?.isFile())
+}
+
+// 拖入文件时向上定位所属工作区根目录；若传入的是文件夹则原样返回。
+export async function resolveWorkspaceDir(inputPath) {
+  const raw = String(inputPath || '').trim()
+  if (!raw) throw new WorkspaceError('工作区路径不能为空')
+  const resolved = path.resolve(raw)
+  const info = await stat(resolved).catch(() => null)
+  if (!info || info.isDirectory()) return resolved
+  let cursor = path.dirname(resolved)
+  for (let depth = 0; depth < 6; depth += 1) {
+    if (await isWorkspaceDir(cursor)) return cursor
+    const parent = path.dirname(cursor)
+    if (parent === cursor) break
+    cursor = parent
+  }
+  return path.dirname(resolved)
 }
 
 export async function ensureWorkspaceSkeleton(rootDir) {
