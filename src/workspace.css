@@ -1,0 +1,1518 @@
+/* 本地工作区选择页与桌面壳交互样式。
+   严格限定作用域在 .workspace-picker* / .desktop-drop-overlay / .brand-workspace-switch，
+   不覆盖 styles.css 的全局按钮、主题或布局规则，完整跟随明暗语义 token。 */
+
+.workspace-picker {
+  height: 100%;
+  overflow-y: auto;
+  display: flex;
+  justify-content: center;
+  padding: 64px 24px;
+  color: var(--text-primary, #1b1d1c);
+  background: var(--surface-app, #f4f2ed);
+}
+
+.workspace-picker-inner {
+  width: min(680px, 100%);
+}
+
+.workspace-picker-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
+.workspace-picker-brand {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 32px;
+}
+
+.workspace-picker-brand .brand-mark {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  display: grid;
+  place-items: center;
+  color: #f6f3ea;
+  background: #191b1a;
+  border-color: #d7c9af;
+  border-radius: 50%;
+  transform: none;
+  font-family: 'Noto Serif SC', serif;
+  font-size: 20px;
+}
+
+.workspace-picker-brand .brand-mark span {
+  transform: none;
+}
+
+.workspace-picker-brand h1 {
+  margin: 0 0 6px;
+  font-family: 'Noto Serif SC', serif;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  color: var(--text-primary, #1b1d1c);
+}
+
+.workspace-picker-brand p {
+  margin: 0;
+  color: var(--text-muted, #6c6f68);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.workspace-open-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+}
+
+.workspace-open-form label {
+  flex: 1 1 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.workspace-open-form label span {
+  color: var(--text-muted, #6c6f68);
+  font-size: 11px;
+  letter-spacing: .04em;
+}
+
+.workspace-open-form input {
+  width: 100%;
+  padding: 11px 13px;
+  color: var(--text-primary, #1b1d1c);
+  background: var(--surface-raised, #fff);
+  border: 1px solid var(--line-subtle, #e2ded5);
+  border-radius: var(--radius-md, 6px);
+  font-family: 'DM Mono', monospace;
+  font-size: 12px;
+}
+
+.workspace-open-form input:focus {
+  outline: none;
+  border-color: var(--brand, #3d746a);
+}
+
+.workspace-desktop-open {
+  flex: 1 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.workspace-picker-hint {
+  margin: 12px 0 0;
+  color: var(--text-faint, #9a9d95);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.workspace-error {
+  margin: 12px 0 0;
+  padding: 9px 12px;
+  color: var(--danger, #a65e55);
+  background: var(--danger-soft, #f7e9e5);
+  border-radius: var(--radius-md, 6px);
+  font-size: 12px;
+}
+
+.workspace-recent {
+  margin-top: 36px;
+}
+
+.workspace-recent h2 {
+  margin: 0 0 12px;
+  color: var(--text-muted, #6c6f68);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.workspace-recent ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.workspace-recent-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--surface-panel, #fbfaf7);
+  border: 1px solid var(--line-subtle, #e2ded5);
+  border-radius: var(--radius-md, 6px);
+  transition: border-color .15s ease, background .15s ease;
+}
+
+.workspace-recent-row:hover {
+  border-color: var(--line-strong, #cfc9bc);
+  background: var(--surface-raised, #fff);
+}
+
+.workspace-recent-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  text-align: left;
+  color: var(--text-primary, #1b1d1c);
+  background: transparent;
+}
+
+.workspace-recent-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+}
+
+.workspace-recent-copy strong {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary, #1b1d1c);
+}
+
+.workspace-recent-copy small {
+  color: var(--text-faint, #9a9d95);
+  font-family: 'DM Mono', monospace;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.workspace-recent-remove {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  margin-right: 8px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm, 4px);
+  color: var(--text-faint, #9a9d95);
+  background: transparent;
+  opacity: .7;
+}
+
+.workspace-recent-remove:hover:not(:disabled) {
+  opacity: 1;
+  color: var(--danger, #a65e55);
+  background: var(--danger-soft, #f7e9e5);
+}
+
+.workspace-empty-hint {
+  margin: 0;
+  color: var(--text-faint, #9a9d95);
+  font-size: 12px;
+}
+
+/* 侧栏品牌区的「切换工作区」入口 */
+.brand-workspace-switch {
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.brand-workspace-switch:hover {
+  color: var(--brand);
+}
+
+/* 桌面端拖入文件夹时的全屏引导遮罩 */
+.desktop-drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  background: rgba(20, 23, 22, .56);
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+}
+
+.desktop-drop-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 28px 40px;
+  border-radius: var(--radius-lg, 9px);
+  border: 2px dashed var(--brand, #3d746a);
+  background: var(--surface-raised, #fbfaf7);
+  color: var(--text-primary, #1b1d1c);
+  box-shadow: var(--shadow-md, 0 4px 16px rgba(0, 0, 0, .2));
+  text-align: center;
+}
+
+.desktop-drop-card strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.desktop-drop-card span {
+  font-size: 12px;
+  color: var(--text-muted, #6c6f68);
+}
+
+/* ==========================================================================
+   桌面端工作台视觉精修（字号体系 / 比例协调 / 工具栏防裁切 / 本地文件树）
+   放在 styles.css 之后加载，保持明暗主题一致且不破坏既有样式断言。
+   ========================================================================== */
+
+/* 1. 左侧精简 Activity Bar 与品牌色统一 */
+.app-shell.sidebar-collapsed .sidebar {
+  width: 56px;
+  flex-basis: 56px;
+  padding: 14px 7px 12px;
+}
+
+.app-shell.sidebar-collapsed .brand-lockup {
+  padding: 0 0 16px;
+}
+
+.app-shell.sidebar-collapsed .nav-item {
+  width: 38px;
+  min-height: 38px;
+  border-radius: 8px;
+}
+
+.app-shell .sidebar .brand-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-shell .sidebar .brand-subtitle {
+  font-family: var(--ide-font);
+  font-size: 12px;
+  letter-spacing: .02em;
+}
+
+.app-shell .sidebar .sidebar-section-label {
+  font-family: var(--ide-font);
+  font-size: 11.5px;
+  letter-spacing: .04em;
+  text-transform: none;
+}
+
+.app-shell .sidebar .nav-item.active svg {
+  color: var(--brand);
+}
+
+.app-shell.sidebar-collapsed .nav-item.active {
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+}
+
+/* 2. 桌面宽屏三栏比例优化：给中央写作画布更多呼吸感 */
+@media (min-width: 1051px) {
+  .editor-page:not(.reading-mode) .editor-layout {
+    grid-template-columns: min(var(--chapter-panel-width, 300px), 23%) 5px minmax(420px, 1fr) 5px min(var(--assistant-panel-width, 420px), 32%);
+  }
+
+  .editor-page.assistant-hidden:not(.reading-mode) .editor-layout {
+    grid-template-columns: min(var(--chapter-panel-width, 300px), 25%) 5px minmax(420px, 1fr) 44px;
+  }
+}
+
+.editor-page .agent-rail.collapsed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 12px 5px;
+  background: var(--surface-panel);
+  border-left: 1px solid var(--line-subtle);
+}
+
+.editor-page .tui-agent-shell.chat-agent-shell.collapsed .assistant-reopen {
+  width: 34px;
+  min-height: 92px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 4px;
+  border-radius: 8px;
+  color: var(--brand-strong);
+  background: var(--brand-soft);
+  border: 1px solid color-mix(in srgb, var(--brand) 28%, var(--line-subtle));
+  transition: background .14s ease, border-color .14s ease, color .14s ease;
+}
+
+.editor-page .tui-agent-shell.chat-agent-shell.collapsed .assistant-reopen:hover {
+  color: var(--text-inverse);
+  background: var(--brand);
+  border-color: var(--brand);
+}
+
+.editor-page .tui-agent-shell.chat-agent-shell.collapsed .assistant-reopen span {
+  font-family: var(--ide-font);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .04em;
+}
+
+.editor-ai-reopen-btn {
+  min-height: 29px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-family: var(--ide-font);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--brand-strong);
+  background: var(--brand-soft);
+  border: 1px solid color-mix(in srgb, var(--brand) 28%, var(--line-subtle));
+  white-space: nowrap;
+  transition: background .14s ease, border-color .14s ease, color .14s ease;
+}
+
+.editor-ai-reopen-btn:hover {
+  color: var(--text-inverse);
+  background: var(--brand);
+  border-color: var(--brand);
+}
+
+/* 3. 顶部文档标签 + 保存操作合并为单行 */
+.editor-page .editor-document-tabs {
+  min-height: 42px;
+  flex: 0 0 42px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 12px 0 8px;
+  overflow: hidden;
+  background: var(--surface-panel);
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+.editor-tabs-strip {
+  min-width: 0;
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.editor-tabs-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.editor-page .editor-document-tab {
+  width: auto;
+  min-width: 96px;
+  max-width: 210px;
+  height: 33px;
+  padding: 0 8px 0 11px;
+  font-size: 13px;
+  border-radius: 7px 7px 0 0;
+}
+
+.editor-document-tab.workspace-file-tab .editor-document-tab-main svg {
+  color: var(--brand);
+}
+
+.tab-dirty-dot {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 6px;
+  border-radius: 50%;
+  background: var(--accent-warm);
+}
+
+.editor-page .editor-new-tab {
+  width: 30px;
+  height: 30px;
+  margin-bottom: 2px;
+}
+
+.editor-tabs-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.editor-page .editor-tabs-actions .editor-status {
+  margin-left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--ide-font);
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.editor-tabs-actions .editor-actions {
+  gap: 5px;
+}
+
+.editor-page .editor-tabs-actions .editor-actions .save-button {
+  min-height: 30px;
+  padding: 0 13px;
+  gap: 5px;
+  font-size: 12.5px;
+  border-radius: 7px;
+}
+
+.editor-page .editor-tabs-actions .ai-restore-button {
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+/* 4. 章节/资料栏双排分段标签与清晰层级（消除 8px-9px 模糊小字） */
+.editor-page .rail-tabs {
+  min-height: auto;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 7px 8px;
+  overflow: visible;
+  background: var(--surface-panel);
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+.editor-page .rail-tabs button {
+  min-width: 0;
+  height: 30px;
+  padding: 0 5px;
+  gap: 5px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--text-muted);
+  background: transparent;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background .12s ease, color .12s ease, border-color .12s ease;
+}
+
+.editor-page .rail-tabs button:hover {
+  color: var(--text-primary);
+  background: var(--surface-hover);
+}
+
+.editor-page .rail-tabs button.active {
+  color: var(--text-primary);
+  background: var(--surface-raised);
+  border-color: var(--line-subtle);
+  border-bottom-color: var(--line-subtle);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .05);
+  font-weight: 600;
+}
+
+.editor-page .rail-tabs button.active svg {
+  color: var(--brand);
+}
+
+.editor-page .rail-header {
+  min-height: 40px;
+  padding: 0 10px 0 14px;
+}
+
+.editor-page .rail-header strong {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.editor-page .chapter-item-wrap {
+  min-height: 60px;
+}
+
+.editor-page .chapter-item {
+  min-height: 60px;
+  grid-template-columns: 30px minmax(0, 1fr);
+  row-gap: 3px;
+  padding: 10px 30px 10px 14px;
+}
+
+.editor-page .chapter-number {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  padding-top: 2px;
+}
+
+.editor-page .chapter-name {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.editor-page .chapter-words {
+  font-family: var(--ide-font);
+  font-size: 12px;
+}
+
+.editor-page .rail-outline-list > button > span,
+.editor-page .rail-outline-list > button > small,
+.editor-page .rail-entity-list small,
+.editor-page .rail-foreshadow-copy small,
+.editor-page .rail-memory-item small {
+  font-size: 12px;
+}
+
+.editor-page .rail-outline-list > button > strong,
+.editor-page .rail-entity-list strong,
+.editor-page .rail-foreshadow-copy strong,
+.editor-page .rail-memory-item strong {
+  font-size: 13px;
+}
+
+.editor-page .rail-memory-item em,
+.editor-page .foreshadow-importance {
+  font-size: 11px;
+}
+
+.editor-page .rail-empty-block p {
+  font-size: 13px;
+}
+
+.editor-page .rail-empty-block small,
+.editor-page .rail-empty-block button {
+  font-size: 12px;
+}
+
+/* 5. 本地工作区真实磁盘文件树（Wave 2） */
+.ws-tree-container {
+  padding: 6px 6px 18px;
+}
+
+.ws-tree-branch {
+  display: flex;
+  flex-direction: column;
+}
+
+.ws-tree-dir-row,
+.ws-tree-file-row {
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+  transition: background .12s ease;
+}
+
+.ws-tree-dir-row:hover,
+.ws-tree-file-row:hover {
+  background: var(--surface-hover);
+}
+
+.ws-tree-file-row.active {
+  background: var(--brand-soft);
+}
+
+.ws-tree-dir,
+.ws-tree-file-open {
+  min-width: 0;
+  flex: 1;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 3px;
+  padding-right: 6px;
+  padding-bottom: 3px;
+  text-align: left;
+  color: var(--text-primary);
+  background: transparent;
+  font-size: 13px;
+}
+
+.ws-tree-dir {
+  font-weight: 500;
+}
+
+.ws-tree-file-row.active .ws-tree-file-open {
+  color: var(--brand-strong);
+  font-weight: 600;
+}
+
+.ws-tree-folder-icon {
+  flex: 0 0 auto;
+  color: var(--accent-warm);
+}
+
+.ws-tree-file-icon {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+}
+
+.ws-tree-file-row.active .ws-tree-file-icon {
+  color: var(--brand);
+}
+
+.ws-tree-label {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ws-tree-count {
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.ws-tree-badge {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--text-muted);
+  background: var(--surface-sunken);
+}
+
+.ws-tree-row-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 4px;
+  opacity: 0;
+  transition: opacity .12s ease;
+}
+
+.ws-tree-dir-row > .ws-tree-action {
+  margin-right: 4px;
+  opacity: 0;
+  transition: opacity .12s ease;
+}
+
+.ws-tree-file-row:hover .ws-tree-row-actions,
+.ws-tree-file-row:focus-within .ws-tree-row-actions,
+.ws-tree-dir-row:hover > .ws-tree-action,
+.ws-tree-dir-row:focus-within > .ws-tree-action {
+  opacity: 1;
+}
+
+.ws-tree-action {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  color: var(--text-muted);
+  background: transparent;
+}
+
+.ws-tree-action:hover {
+  color: var(--text-primary);
+  background: var(--surface-active);
+}
+
+.ws-tree-action.danger:hover {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.ws-tree-empty-dir {
+  padding-top: 3px;
+  padding-bottom: 5px;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+/* 6. 中央写作画布、单行防裁切工具栏与「更多工具」菜单 */
+.editor-page .writing-toolbar {
+  position: relative;
+  z-index: 4;
+  min-height: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  flex-wrap: nowrap;
+  gap: 4px;
+  padding: 0 10px;
+  overflow: visible;
+}
+
+.editor-page .writing-toolbar .toolbar-group {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.editor-page .writing-toolbar .toolbar-button {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  border-radius: 6px;
+}
+
+.editor-page .writing-toolbar .toolbar-divider {
+  flex: 0 0 1px;
+  margin: 0 3px;
+}
+
+.editor-page .writing-toolbar .toolbar-spacer {
+  flex: 1 1 6px;
+  min-width: 4px;
+}
+
+.editor-page .writing-toolbar .toolbar-group-end {
+  margin-left: 4px;
+}
+
+.editor-page .writing-toolbar .skill-review-controls {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 0;
+}
+
+.editor-page .writing-toolbar .skill-platform-select {
+  width: auto;
+  min-width: 78px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.editor-page .writing-toolbar .skill-deslop-button,
+.editor-page .writing-toolbar .skill-review-button {
+  height: 28px;
+  padding: 0 10px;
+  gap: 5px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.editor-page .writing-toolbar .skill-review-button {
+  background: var(--brand);
+  color: #fff;
+}
+
+.editor-page .writing-toolbar .skill-review-button:hover:not(:disabled) {
+  background: var(--brand-strong);
+}
+
+.editor-more-anchor {
+  position: relative;
+  display: flex;
+}
+
+.editor-more-menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 176px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--text-primary);
+  background: var(--surface-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(20, 24, 28, .14);
+}
+
+.editor-more-menu button {
+  width: 100%;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 10px;
+  border-radius: 6px;
+  text-align: left;
+  color: var(--text-primary);
+  background: transparent;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.editor-more-menu button:hover {
+  background: var(--surface-hover);
+}
+
+.editor-more-menu button.active {
+  color: var(--brand-strong);
+  background: var(--brand-soft);
+}
+
+.editor-more-menu button.danger {
+  color: var(--danger);
+}
+
+.editor-more-menu button.danger:hover {
+  background: var(--danger-soft);
+}
+
+.editor-more-menu button small {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.editor-more-divider {
+  display: block;
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line-subtle);
+}
+
+.editor-page .editor-style-menu strong {
+  font-size: 12.5px;
+}
+
+.editor-page .editor-style-note,
+.editor-page .editor-style-menu > span,
+.editor-page .editor-style-options button,
+.editor-page .editor-clean-markers {
+  font-size: 12px;
+}
+
+.editor-page .writing-body {
+  padding: 28px clamp(28px, 6vw, 88px) 0;
+}
+
+.editor-page .manuscript-heading {
+  margin: 0 auto 16px;
+  padding-bottom: 14px;
+}
+
+.editor-page .manuscript-heading span {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.workspace-file-heading-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.workspace-file-heading .workspace-file-path {
+  display: inline;
+  margin: 0;
+  font-family: 'DM Mono', 'Cascadia Mono', Consolas, monospace;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.workspace-file-heading .workspace-file-pill {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--brand);
+  background: var(--brand-soft);
+}
+
+.workspace-file-heading .workspace-file-pill.readonly {
+  color: var(--accent-warm);
+  background: color-mix(in srgb, var(--accent-warm) 14%, transparent);
+}
+
+.workspace-file-heading-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.workspace-file-inline-btn {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: var(--surface-hover);
+  border: 1px solid var(--line-subtle);
+}
+
+.workspace-file-inline-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--line-strong);
+}
+
+.writing-body textarea.workspace-file-readonly {
+  font-family: 'DM Mono', 'Cascadia Mono', Consolas, monospace;
+  font-size: 13.5px !important;
+  line-height: 1.75 !important;
+  opacity: .9;
+}
+
+.editor-page .writing-footer {
+  min-height: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  margin: 0 calc(clamp(28px, 6vw, 88px) * -1);
+  padding: 0 16px;
+  gap: 16px;
+  background: var(--surface-panel);
+  border-top: 1px solid var(--line-subtle);
+  font-family: var(--ide-font);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.editor-page .writing-footer span {
+  gap: 6px;
+}
+
+/* 7. 右侧「夜雨」助手：完整覆盖遗留 7px/8px/9px 规则，与编辑器底部严丝合缝对齐 */
+.tui-agent-shell.chat-agent-shell .tui-agent-header {
+  min-height: 44px;
+  flex-basis: 44px;
+  gap: 8px;
+  padding: 0 10px 0 12px;
+}
+
+.tui-agent-shell.chat-agent-shell .tui-agent-sigil {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  font-size: 12px;
+}
+
+.tui-agent-shell.chat-agent-shell .assistant-title.tui-agent-title {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tui-agent-shell.chat-agent-shell .assistant-title .tui-agent-title-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--ide-font);
+  font-size: 14px;
+  background: transparent;
+}
+
+.tui-agent-shell.chat-agent-shell .assistant-title .tui-agent-title-copy strong {
+  font-size: 14.5px;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.tui-agent-shell.chat-agent-shell .assistant-title .agent-header-chapter {
+  max-width: 118px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-family: var(--ide-font);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  background: var(--surface-hover);
+}
+
+.tui-agent-shell.chat-agent-shell .assistant-title .agent-header-status {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-family: var(--ide-font);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--text-muted);
+  background: var(--surface-hover);
+}
+
+.tui-agent-shell.chat-agent-shell .assistant-title .agent-header-status span {
+  font-family: var(--ide-font);
+  font-size: 12px;
+  color: inherit;
+  background: transparent;
+}
+
+.tui-agent-shell.chat-agent-shell .assistant-title .agent-header-status i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--brand);
+}
+
+.tui-agent-shell.chat-agent-shell .assistant-title .agent-header-status.ready,
+.tui-agent-shell.chat-agent-shell .assistant-title .agent-header-status.running {
+  color: var(--brand-strong);
+  background: var(--brand-soft);
+}
+
+.tui-agent-shell.chat-agent-shell .assistant-title .agent-header-status.waiting,
+.tui-agent-shell.chat-agent-shell .assistant-title .agent-header-status.unconfigured {
+  color: var(--accent-warm);
+  background: color-mix(in srgb, var(--accent-warm) 12%, var(--surface-raised));
+  border: 1px solid color-mix(in srgb, var(--accent-warm) 34%, transparent);
+}
+
+.tui-agent-shell.chat-agent-shell .assistant-title .agent-header-status.unconfigured svg {
+  color: var(--accent-warm);
+}
+
+.tui-agent-shell.chat-agent-shell .assistant-title .agent-header-status.unconfigured:hover {
+  background: color-mix(in srgb, var(--accent-warm) 18%, var(--surface-raised));
+}
+
+.agent-header-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* 空态对齐与可读字号 */
+.tui-agent-shell.chat-agent-shell .agent-empty.tui-agent-empty {
+  padding: 20px 6px 28px;
+  align-items: stretch;
+  justify-content: center;
+  text-align: left;
+}
+
+.agent-welcome-emblem {
+  width: 40px;
+  height: 40px;
+  margin-bottom: 12px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--brand);
+  background: var(--brand-soft);
+  border: 1px solid color-mix(in srgb, var(--brand) 26%, transparent);
+  font-family: var(--manuscript-font);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.tui-agent-shell.chat-agent-shell .tui-agent-empty-heading strong {
+  font-family: var(--ide-font);
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.tui-agent-shell.chat-agent-shell .tui-agent-empty > p {
+  margin: 8px 0 14px 0;
+  padding: 0;
+  font-family: var(--ide-font);
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--text-muted);
+}
+
+.agent-setup-banner {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 11px 13px;
+  text-align: left;
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--accent-warm) 9%, var(--surface-raised));
+  border: 1px solid color-mix(in srgb, var(--accent-warm) 35%, var(--line-subtle));
+  border-radius: 10px;
+  transition: border-color .14s ease, background .14s ease;
+}
+
+.agent-setup-banner:hover {
+  border-color: var(--accent-warm);
+  background: color-mix(in srgb, var(--accent-warm) 14%, var(--surface-raised));
+}
+
+.agent-setup-banner > svg:first-child {
+  flex: 0 0 auto;
+  color: var(--accent-warm);
+}
+
+.agent-setup-banner > span {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.agent-setup-banner strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.agent-setup-banner small {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.tui-agent-shell.chat-agent-shell .agent-starters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+  border: 0;
+}
+
+.tui-agent-shell.chat-agent-shell .agent-starters button {
+  min-height: 40px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  color: var(--text-primary);
+  background: var(--surface-raised);
+  border: 1px solid var(--line-subtle);
+  border-radius: 10px;
+  font-family: var(--ide-font);
+  font-size: 13px;
+  transition: border-color .14s ease, background .14s ease;
+}
+
+.tui-agent-shell.chat-agent-shell .agent-starters button:last-child {
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+.tui-agent-shell.chat-agent-shell .agent-starters button:hover {
+  border-color: color-mix(in srgb, var(--brand) 48%, var(--line-subtle));
+  background: color-mix(in srgb, var(--brand) 7%, var(--surface-raised));
+}
+
+.tui-agent-shell.chat-agent-shell .agent-starters code {
+  min-width: 66px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  text-align: center;
+  font-family: 'DM Mono', 'Cascadia Mono', Consolas, monospace;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--brand-strong);
+  background: var(--brand-soft);
+}
+
+.tui-agent-shell.chat-agent-shell .agent-starters kbd {
+  font-family: var(--ide-font);
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+/* 输入框区与底部 34px 状态栏（与中央编辑器底栏完全平齐） */
+.tui-agent-shell.chat-agent-shell .agent-composer-wrap {
+  padding: 10px 12px 0;
+  background: var(--surface-raised);
+  border-top: 1px solid var(--line-subtle);
+}
+
+.tui-agent-shell.chat-agent-shell .agent-context-line {
+  min-height: 24px;
+  padding: 0 2px 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+}
+
+.tui-agent-shell.chat-agent-shell .agent-context-line span,
+.tui-agent-shell.chat-agent-shell .agent-context-line small {
+  font-family: var(--ide-font);
+  font-size: 12px;
+}
+
+.tui-agent-shell.chat-agent-shell .assistant-form.agent-composer .tui-composer-input textarea {
+  font-family: var(--ide-font);
+  font-size: 13.5px;
+  line-height: 1.65;
+}
+
+.tui-agent-shell.chat-agent-shell .agent-composer-controls .agent-control-trigger {
+  height: 28px;
+  padding: 0 9px;
+  gap: 5px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  font-family: var(--ide-font);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.tui-agent-shell.chat-agent-shell .agent-composer-controls .agent-control-trigger:hover:not(:disabled),
+.tui-agent-shell.chat-agent-shell .agent-composer-controls .agent-control-trigger.open {
+  color: var(--text-primary);
+  background: var(--surface-hover);
+  border-color: var(--line-subtle);
+}
+
+.tui-agent-shell.chat-agent-shell .agent-composer-controls .agent-control-trigger.unconfigured {
+  color: var(--accent-warm);
+  background: color-mix(in srgb, var(--accent-warm) 10%, var(--surface-raised));
+  border-color: color-mix(in srgb, var(--accent-warm) 35%, var(--line-subtle));
+}
+
+.tui-agent-shell.chat-agent-shell .agent-composer-controls .agent-control-trigger.unconfigured:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-warm) 16%, var(--surface-raised));
+  border-color: var(--accent-warm);
+}
+
+.tui-agent-shell.chat-agent-shell .agent-composer-controls .agent-tool-button.icon-only {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+}
+
+.tui-agent-shell.chat-agent-shell .tui-agent-statusline {
+  min-height: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px -12px 0;
+  padding: 0 12px;
+  color: var(--text-muted);
+  background: var(--surface-panel);
+  border-top: 1px solid var(--line-subtle);
+  font-family: var(--ide-font);
+  font-size: 11.5px;
+}
+
+.tui-agent-shell.chat-agent-shell .tui-agent-statusline .agent-token-usage {
+  gap: 6px;
+  color: var(--text-muted);
+  font-family: var(--ide-font);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tui-agent-shell.chat-agent-shell .tui-agent-statusline .agent-token-usage span:first-child {
+  color: var(--text-muted);
+  font-family: var(--ide-font);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.tui-agent-shell.chat-agent-shell .tui-context-status {
+  height: 24px;
+  gap: 4px;
+  color: var(--brand);
+  border-radius: 6px;
+  padding: 0 4px;
+}
+
+.tui-agent-shell.chat-agent-shell .tui-context-status svg {
+  width: 15px;
+  height: 15px;
+}
+
+.tui-agent-shell.chat-agent-shell .tui-context-status span {
+  color: var(--text-muted);
+  font-family: var(--ide-font);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tui-agent-shell.chat-agent-shell .tui-status-model {
+  color: var(--text-muted);
+  font-family: var(--ide-font);
+  font-size: 11.5px;
+}
+
+.tui-agent-shell.chat-agent-shell .agent-goal-line {
+  min-height: 32px;
+  font-size: 12px;
+}
+
+.tui-agent-shell.chat-agent-shell .agent-goal-line > em {
+  font-size: 11px;
+}
+
+/* 8. Windows 细滚动条美化 */
+.chapter-list,
+.rail-outline-list,
+.rail-entity-list,
+.rail-file-list,
+.rail-memory-list,
+.rail-foreshadow-list,
+.chat-agent-shell .agent-conversation,
+.writing-body textarea {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-muted) 28%, transparent) transparent;
+}
+
+.chapter-list::-webkit-scrollbar,
+.rail-outline-list::-webkit-scrollbar,
+.rail-entity-list::-webkit-scrollbar,
+.rail-file-list::-webkit-scrollbar,
+.rail-memory-list::-webkit-scrollbar,
+.rail-foreshadow-list::-webkit-scrollbar,
+.chat-agent-shell .agent-conversation::-webkit-scrollbar,
+.writing-body textarea::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.chapter-list::-webkit-scrollbar-thumb,
+.rail-outline-list::-webkit-scrollbar-thumb,
+.rail-entity-list::-webkit-scrollbar-thumb,
+.rail-file-list::-webkit-scrollbar-thumb,
+.rail-memory-list::-webkit-scrollbar-thumb,
+.rail-foreshadow-list::-webkit-scrollbar-thumb,
+.chat-agent-shell .agent-conversation::-webkit-scrollbar-thumb,
+.writing-body textarea::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-muted) 28%, transparent);
+}
+
+.chapter-list::-webkit-scrollbar-thumb:hover,
+.rail-file-list::-webkit-scrollbar-thumb:hover,
+.chat-agent-shell .agent-conversation::-webkit-scrollbar-thumb:hover,
+.writing-body textarea::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text-muted) 48%, transparent);
+}
+
+/* 移动端窄屏保护：避免桌面端合并栏溢出 */
+@media (max-width: 760px) {
+  .editor-page .editor-document-tabs {
+    padding: 0 8px;
+    gap: 6px;
+  }
+
+  .editor-tabs-actions .editor-status {
+    display: none;
+  }
+
+  .editor-page .writing-body {
+    padding: 18px 0 10px;
+  }
+
+  .editor-page .writing-footer {
+    margin: 0;
+  }
+}
+
+/* 暗色主题对齐：保证双排分段标签、合并顶栏、助手底栏与文件树在夜间模式下同样锐利 */
+html[data-theme='dark'] .editor-page .rail-tabs {
+  background: var(--ide-panel);
+  border-bottom-color: var(--ide-line);
+}
+
+html[data-theme='dark'] .editor-page .rail-tabs button:hover {
+  color: var(--ide-text);
+  background: var(--ide-hover);
+}
+
+html[data-theme='dark'] .editor-page .rail-tabs button.active {
+  color: var(--ide-text);
+  background: var(--ide-active);
+  border-color: var(--ide-line-strong);
+  box-shadow: none;
+}
+
+html[data-theme='dark'] .app-shell.sidebar-collapsed .nav-item.active {
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+}
+
+html[data-theme='dark'] .editor-page .editor-document-tabs,
+html[data-theme='dark'] .editor-page .writing-footer,
+html[data-theme='dark'] .tui-agent-shell.chat-agent-shell .tui-agent-statusline {
+  background: var(--ide-panel);
+  border-color: var(--ide-line);
+}
+
+html[data-theme='dark'] .tui-agent-shell.chat-agent-shell .assistant-title .agent-header-chapter {
+  color: var(--text-secondary);
+  background: var(--ide-hover);
+}
+
+html[data-theme='dark'] .tui-agent-shell.chat-agent-shell .assistant-title .agent-header-status span {
+  color: inherit;
+  background: transparent;
+}
+
+html[data-theme='dark'] .tui-agent-shell.chat-agent-shell .agent-composer-wrap {
+  background: var(--ide-paper);
+  border-top-color: var(--ide-line);
+}
+
+html[data-theme='dark'] .tui-agent-shell.chat-agent-shell .agent-starters button {
+  color: var(--ide-text);
+  background: var(--ide-panel);
+  border-color: var(--ide-line);
+}
+
+html[data-theme='dark'] .tui-agent-shell.chat-agent-shell .agent-starters button:hover {
+  border-color: color-mix(in srgb, var(--brand) 55%, var(--ide-line));
+  background: color-mix(in srgb, var(--brand) 12%, var(--ide-panel));
+}
+
+html[data-theme='dark'] .editor-more-menu {
+  background: var(--ide-paper);
+  border-color: var(--ide-line-strong);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .45);
+}
+
+html[data-theme='dark'] .workspace-file-heading .workspace-file-pill {
+  color: var(--brand);
+  background: var(--brand-soft);
+}
+
+html[data-theme='dark'] .workspace-file-heading .workspace-file-pill.readonly {
+  color: var(--accent-warm);
+  background: color-mix(in srgb, var(--accent-warm) 18%, transparent);
+}
+
+html[data-theme='dark'] .ws-tree-file-row.active {
+  background: var(--brand-soft);
+}
+
+html[data-theme='dark'] .ws-tree-file-row.active .ws-tree-file-open {
+  color: var(--brand-strong);
+}

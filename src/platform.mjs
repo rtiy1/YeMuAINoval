@@ -57,6 +57,26 @@ function browserDownload({ fileName, content, mimeType }) {
 
 export async function saveTextDocument({ fileName, content }) {
   const normalizedName = safeFileName(fileName)
+  if (isDesktopShell()) {
+    try {
+      const [{ save }, { invoke }] = await Promise.all([
+        import('@tauri-apps/plugin-dialog'),
+        import('@tauri-apps/api/core'),
+      ])
+      const targetPath = await save({
+        title: '导出文稿',
+        defaultPath: normalizedName,
+        filters: [
+          { name: '文本文档', extensions: ['txt', 'md'] },
+        ],
+      })
+      if (!targetPath) return { saved: false, path: null }
+      await invoke('save_text_file', { path: String(targetPath), content: String(content ?? '') })
+      return { saved: true, path: String(targetPath) }
+    } catch {
+      // 桌面保存失败时回退浏览器下载，确保导出不中断。
+    }
+  }
   browserDownload({ fileName: normalizedName, content, mimeType: 'text/plain;charset=utf-8' })
   return { saved: true, path: null }
 }
@@ -147,4 +167,119 @@ export function writeEditorPreferences(preferences, storage) {
 
 export function resolveEditorTheme(mode, systemDark = false) {
   return mode === 'light' || mode === 'dark' ? mode : systemDark ? 'dark' : 'light'
+}
+
+// 是否运行在 Tauri 桌面壳里。壳会注入 __TAURI_INTERNALS__。
+export function isDesktopShell() {
+  return typeof window !== 'undefined' && Boolean(window.__TAURI_INTERNALS__)
+}
+
+// 判断当前平台是否为 macOS，用于显示贴合操作系统的快捷键文案（⌘ vs Ctrl）。
+export function isMacPlatform(nav = globalThis.navigator) {
+  const platform = String(nav?.userAgentData?.platform || nav?.platform || nav?.userAgent || '')
+  return /mac|iphone|ipad|ipod/i.test(platform)
+}
+
+export function formatShortcut(key, { shift = false, mac = isMacPlatform() } = {}) {
+  const normalizedKey = String(key || '').trim().toUpperCase()
+  if (!normalizedKey) return ''
+  if (mac) return shift ? `⇧⌘${normalizedKey}` : `⌘${normalizedKey}`
+  return shift ? `Ctrl+Shift+${normalizedKey}` : `Ctrl+${normalizedKey}`
+}
+
+// 原生文件夹选择器。浏览器里返回 null，调用方应回退到手输路径。
+// 动态 import 是为了让浏览器构建不把 Tauri 包打进主 bundle。
+export async function pickWorkspaceFolder({ title = '选择作品工作区', buttonLabel = '打开' } = {}) {
+  if (!isDesktopShell()) return null
+  try {
+    const { open } = await import('@tauri-apps/plugin-dialog')
+    const selected = await open({
+      directory: true,
+      multiple: false,
+      title,
+      buttonLabel,
+    })
+    if (!selected) return null
+    return Array.isArray(selected) ? selected[0] : String(selected)
+  } catch {
+    return null
+  }
+}
+
+// 同步窗口标题（桌面壳同步原生标题栏，浏览器同步 document.title）。
+export async function setDesktopWindowTitle(title) {
+  const label = String(title || '').trim() || '叙事工坊'
+  if (typeof document !== 'undefined') document.title = label
+  if (!isDesktopShell()) return false
+  try {
+    const { invoke } = await import('@tauri-apps/api/core')
+    await invoke('set_desktop_title', { title: label })
+    return true
+  } catch {
+    try {
+      const { getCurrentWindow } = await import('@tauri-apps/api/window')
+      await getCurrentWindow().setTitle(label)
+      return true
+    } catch {
+      return false
+    }
+  }
+}
+
+// 在系统文件管理器（资源管理器 / Finder）中定位当前工作区目录或文件。
+export async function revealWorkspaceInFileManager(targetPath) {
+  const cleaned = String(targetPath || '').trim()
+  if (!cleaned || !isDesktopShell()) return false
+  const { invoke } = await import('@tauri-apps/api/core')
+  try {
+    await invoke('reveal_workspace_in_explorer', { path: cleaned })
+    return true
+  } catch {
+    await invoke('plugin:opener|reveal_item_in_dir', { paths: [cleaned] })
+    return true
+  }
+}
+
+// 订阅桌面壳发出的原生菜单动作与文件拖拽事件。浏览器环境下为空操作。
+export function subscribeDesktopEvents({ onMenuAction, onDragState, onDropPaths } = {}) {
+  if (!isDesktopShell()) return () => {}
+  let disposed = false
+  const unlisteners = []
+
+  void import('@tauri-apps/api/event')
+    .then(async ({ listen }) => {
+      if (disposed) return
+      if (typeof onMenuAction === 'function') {
+        const un = await listen('desktop://menu-action', (event) => {
+          if (!disposed && typeof event?.payload === 'string') onMenuAction(event.payload)
+        })
+        if (disposed) un()
+        else unlisteners.push(un)
+      }
+      if (typeof onDragState === 'function') {
+        const un = await listen('desktop://drag-state', (event) => {
+          if (!disposed) onDragState(Boolean(event?.payload))
+        })
+        if (disposed) un()
+        else unlisteners.push(un)
+      }
+      if (typeof onDropPaths === 'function') {
+        const un = await listen('desktop://drop-paths', (event) => {
+          if (!disposed && Array.isArray(event?.payload) && event.payload.length) {
+            onDropPaths(event.payload.map((item) => String(item)))
+          }
+        })
+        if (disposed) un()
+        else unlisteners.push(un)
+      }
+    })
+    .catch(() => undefined)
+
+  return () => {
+    disposed = true
+    while (unlisteners.length) {
+      const fn = unlisteners.pop()
+      try { fn?.() } catch { /* ignore */ }
+    }
+  }
 }

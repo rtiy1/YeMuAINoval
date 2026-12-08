@@ -2,28 +2,45 @@ name: Desktop Build
 
 on:
   workflow_dispatch:
+    inputs:
+      macos:
+        description: '同时构建 macOS 包（默认只构建 Windows）'
+        type: boolean
+        default: false
   push:
     tags:
       - 'v*'
 
 jobs:
+  plan:
+    name: Plan build targets
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.set-matrix.outputs.matrix }}
+    steps:
+      - name: Select platforms
+        id: set-matrix
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.macos }}" = "true" ]; then
+            INCLUDE_MACOS=true
+          elif [ "${{ github.event_name }}" = "push" ] && [[ "${{ github.ref_name }}" != *"-win"* ]]; then
+            INCLUDE_MACOS=true
+          else
+            INCLUDE_MACOS=false
+          fi
+          if [ "$INCLUDE_MACOS" = "true" ]; then
+            echo 'matrix={"include":[{"os":"windows-latest","target":"x86_64-pc-windows-msvc","artifact":"yemu-novel-windows-x64","bundles":"nsis"},{"os":"macos-15-intel","target":"x86_64-apple-darwin","artifact":"yemu-novel-macos-x64","bundles":"app,dmg"},{"os":"macos-14","target":"aarch64-apple-darwin","artifact":"yemu-novel-macos-arm64","bundles":"app,dmg"}]}' >> "$GITHUB_OUTPUT"
+          else
+            echo 'matrix={"include":[{"os":"windows-latest","target":"x86_64-pc-windows-msvc","artifact":"yemu-novel-windows-x64","bundles":"nsis"}]}' >> "$GITHUB_OUTPUT"
+          fi
+
   build-desktop:
+    name: Build (${{ matrix.artifact }})
+    needs: plan
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            artifact: yemu-novel-windows-x64
-            bundles: nsis
-          - os: macos-13
-            target: x86_64-apple-darwin
-            artifact: yemu-novel-macos-x64
-            bundles: app,dmg
-          - os: macos-14
-            target: aarch64-apple-darwin
-            artifact: yemu-novel-macos-arm64
-            bundles: app,dmg
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -37,15 +54,40 @@ jobs:
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Build web frontend
-        run: bun run build
+      - name: Type check
+        run: bun run check
+
+      - name: Unit tests
+        run: bun run test
+
+      - name: Build web frontend and runtime
+        run: |
+          bun run build
+          bun scripts/prepare-runtime.mjs --verify
+
+      - name: Verify runtime size
+        shell: bash
+        run: |
+          size=$(du -sm .server-runtime | cut -f1)
+          echo "Runtime bundle: ${size}MB"
+          if [ "$size" -gt 80 ]; then
+            echo "::error::运行时超过 80MB（$size MB），检查是否有意外的依赖被打包"
+            exit 1
+          fi
 
       - name: Fetch Bun sidecar runtime
         run: bun scripts/fetch-bun-runtime.mjs ${{ matrix.target }}
 
+      # beforeBuildCommand 会再跑一次 build + prepare-runtime；这一步主要是
+      # 让 Rust 侧拿到正确的资源与 sidecar。
       - name: Build desktop app
         run: bun run tauri build --bundles ${{ matrix.bundles }}
 

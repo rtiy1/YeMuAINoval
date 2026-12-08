@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  AlertCircle,
   Archive,
   ArrowLeft,
   ArrowUpDown,
@@ -26,8 +27,12 @@ import {
   Download,
   Eye,
   EyeOff,
+  FileCode2,
+  FilePlus2,
   FileText,
+  Folder,
   FolderOpen,
+  FolderTree,
   Flame,
   Globe,
   Highlighter,
@@ -58,6 +63,7 @@ import {
   Pin,
   Plus,
   Redo2,
+  RefreshCw,
   Search,
   SearchCode,
   Send,
@@ -121,13 +127,27 @@ import {
   DEFAULT_EDITOR_PREFERENCES,
   EDITOR_FONT_SIZES,
   EDITOR_LINE_HEIGHTS,
+  formatShortcut,
+  isDesktopShell,
   mergeEditorPreferences,
+  pickWorkspaceFolder,
   readEditorPreferences,
   resolveEditorTheme,
+  revealWorkspaceInFileManager,
   saveTextDocument,
   sendAgentNotification,
+  setDesktopWindowTitle,
+  subscribeDesktopEvents,
   writeEditorPreferences,
 } from './platform.mjs'
+import {
+  WORKSPACE_FILE_FOLDERS,
+  countTreeFiles,
+  findChapterForWorkspaceNode,
+  isReadOnlyWorkspaceFile,
+  joinWorkspaceAbsolutePath,
+  normalizeNewWorkspaceFilePath,
+} from './workspace-tree.mjs'
 
 const ASSISTANT_NAME = '夜雨'
 const SIDEBAR_COLLAPSED_KEY = 'story-studio-sidebar-collapsed'
@@ -179,12 +199,10 @@ const PROJECT_GENRES = PROJECT_GENRE_GROUPS.flatMap((group) => group.options)
 
 const primaryNavItems = [
   { id: 'editor', label: '工作台', icon: PenLine },
-  { id: 'works', label: '我的作品', icon: BookOpen },
+  { id: 'works', label: '作品信息', icon: BookOpen },
   { id: 'relations', label: '人物关系图', icon: Network },
   { id: 'library', label: '素材库', icon: Library },
-  { id: 'skill-market', label: '技能市场', icon: Store },
   { id: 'stats', label: '写作统计', icon: BarChart3 },
-  { id: 'profile', label: '个人中心', icon: UserRound },
 ]
 
 const navItems = primaryNavItems
@@ -408,6 +426,152 @@ function parseSmartProposal(response) {
   return { title: title.slice(0, 80), type, genre: genre.slice(0, 30), style: style.slice(0, 80), tone: tone.slice(0, 2000), chapters: chapters.slice(0, 100).map((chapter) => ({ title: chapter.title.slice(0, 100), content: chapter.content.slice(0, 5000) })) }
 }
 
+
+function DesktopDropOverlay() {
+  return (
+    <div className="desktop-drop-overlay" role="status" aria-live="polite">
+      <div className="desktop-drop-card">
+        <FolderOpen size={28} strokeWidth={1.7} />
+        <strong>松开鼠标打开作品工作区</strong>
+        <span>支持拖入作品文件夹或其中的 Markdown 文件</span>
+      </div>
+    </div>
+  )
+}
+
+function WorkspacePicker({ recent, error, busy, canCancel = false, isDragging = false, onOpen, onCancel, onRemoveRecent }) {
+  const [path, setPath] = useState('')
+  const desktop = isDesktopShell()
+  return (
+    <div className="workspace-picker">
+      <div className="workspace-picker-inner">
+        {canCancel && (
+          <div className="workspace-picker-top">
+            <button type="button" className="secondary-button" disabled={busy} onClick={onCancel}>
+              <ArrowLeft size={15} />
+              返回当前工作区
+            </button>
+          </div>
+        )}
+        <div className="workspace-picker-brand">
+          <span className="brand-mark"><span>叙</span></span>
+          <div>
+            <h1>叙事工坊</h1>
+            <p>打开一个本地文件夹开始写作。文件夹里的 Markdown 就是你的作品，可以用任何编辑器同时修改。</p>
+          </div>
+        </div>
+
+        <form
+          className="workspace-open-form"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (!path.trim() || busy) return
+            onOpen({ path: path.trim() })
+          }}
+        >
+          {desktop ? (
+            <div className="workspace-desktop-open">
+              <button
+                type="button"
+                className="primary-button"
+                disabled={busy}
+                onClick={async () => {
+                  const selected = await pickWorkspaceFolder({ title: '选择作品工作区', buttonLabel: '打开' })
+                  if (selected) onOpen({ path: selected })
+                }}
+              >
+                {busy ? <LoaderCircle size={16} className="spin" /> : <FolderOpen size={16} />}
+                选择文件夹…
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={busy}
+                onClick={async () => {
+                  const selected = await pickWorkspaceFolder({ title: '选择新建作品所在文件夹', buttonLabel: '新建并打开' })
+                  if (selected) onOpen({ path: selected, create: true })
+                }}
+              >
+                <Plus size={16} />
+                新建作品
+              </button>
+            </div>
+          ) : (
+            <>
+              <label>
+                <span>工作区路径</span>
+                <input
+                  value={path}
+                  onChange={(event) => setPath(event.target.value)}
+                  placeholder="例如 D:\Novels\我的小说 或 /Users/你/Documents/我的小说"
+                  spellCheck={false}
+                  disabled={busy}
+                />
+              </label>
+              <button type="submit" className="primary-button" disabled={busy || !path.trim()}>
+                {busy ? <LoaderCircle size={16} className="spin" /> : <FolderOpen size={16} />}
+                打开
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={busy || !path.trim()}
+                onClick={() => onOpen({ path: path.trim(), create: true })}
+              >
+                <Plus size={16} />
+                新建作品
+              </button>
+            </>
+          )}
+        </form>
+        {desktop && (
+          <p className="workspace-picker-hint">提示：也可以直接将作品文件夹拖入此窗口，或按 {formatShortcut('o')} 打开。</p>
+        )}
+        {error && <p className="workspace-error">{error}</p>}
+
+        <div className="workspace-recent">
+          <h2>最近打开</h2>
+          {recent.length ? (
+            <ul>
+              {recent.map((item) => (
+                <li key={item.path} className="workspace-recent-row">
+                  <button
+                    type="button"
+                    className="workspace-recent-open"
+                    onClick={() => onOpen({ path: item.path })}
+                    disabled={busy}
+                  >
+                    <FolderTree size={15} />
+                    <span className="workspace-recent-copy">
+                      <strong>{item.title || item.path}</strong>
+                      <small>{item.path}</small>
+                    </span>
+                  </button>
+                  {typeof onRemoveRecent === 'function' && (
+                    <button
+                      type="button"
+                      className="workspace-recent-remove"
+                      title="从最近列表移除"
+                      aria-label={`移除 ${item.title || item.path}`}
+                      disabled={busy}
+                      onClick={() => onRemoveRecent(item.path)}
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="workspace-empty-hint">还没有打开过工作区。</p>
+          )}
+        </div>
+      </div>
+      {isDragging && <DesktopDropOverlay />}
+    </div>
+  )
+}
+
 function App() {
   const [user, setUser] = useState(null)
   const [authLoading, setAuthLoading] = useState(true)
@@ -420,6 +584,18 @@ function App() {
   })
   const [authMode, setAuthMode] = useState(() => passwordResetToken ? 'reset' : 'login')
   const [authError, setAuthError] = useState('')
+  // 本地工作区：未打开时先让用户选文件夹，其余交互与旧界面完全一致。
+  const [workspaceInfo, setWorkspaceInfo] = useState(null)
+  const [previousWorkspace, setPreviousWorkspace] = useState(null)
+  const [workspaceLoading, setWorkspaceLoading] = useState(true)
+  const [workspaceError, setWorkspaceError] = useState('')
+  const [recentWorkspaces, setRecentWorkspaces] = useState([])
+  const [workspaceBusy, setWorkspaceBusy] = useState(false)
+  const [desktopDragging, setDesktopDragging] = useState(false)
+  const [workspaceRevision, setWorkspaceRevision] = useState(0)
+  const desktopDialogOpenRef = useRef(false)
+  const desktopHandlersRef = useRef({})
+  const editorSaveOverrideRef = useRef(null)
   const [activeSection, setActiveSection] = useState('editor')
   const [projects, setProjects] = useState([])
   const [activeProject, setActiveProject] = useState(null)
@@ -436,9 +612,10 @@ function App() {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
-      return window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true'
+      const saved = window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY)
+      return saved === null ? true : saved === 'true'
     } catch {
-      return false
+      return true
     }
   })
   const [editorPreferences, setEditorPreferences] = useState(() => readEditorPreferences())
@@ -539,10 +716,22 @@ function App() {
       return undefined
     }
     let mounted = true
-    api.restoreSession()
-      .then((session) => { if (mounted) setUser(session?.user || null) })
-      .catch(() => { if (mounted) setUser(null) })
-      .finally(() => { if (mounted) setAuthLoading(false) })
+    // 本地单用户：先确认工作区是否已打开，再加载本地用户。
+    api.getWorkspace()
+      .then((response) => {
+        if (!mounted) return
+        setWorkspaceInfo(response?.workspace || null)
+        setRecentWorkspaces(response?.recent || [])
+      })
+      .catch(() => { if (mounted) setWorkspaceInfo(null) })
+      .finally(() => {
+        if (!mounted) return
+        setWorkspaceLoading(false)
+        api.restoreSession()
+          .then((session) => { if (mounted) setUser(session?.user || null) })
+          .catch(() => { if (mounted) setUser(null) })
+          .finally(() => { if (mounted) setAuthLoading(false) })
+      })
     return () => { mounted = false }
   }, [passwordResetToken])
 
@@ -712,14 +901,101 @@ function App() {
 
   useEffect(() => {
     function handleKeydown(event) {
-      if ((event.metaKey || event.ctrlKey) && event.key === 'k') {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return
+      const key = String(event.key || '').toLowerCase()
+      // 桌面壳里 CmdOrCtrl+K / O / B 由原生菜单统一派发，避免重复触发。
+      if (isDesktopShell()) return
+      if (key === 'k') {
         event.preventDefault()
         setSearchOpen((open) => !open)
+      } else if (key === 'b' && workspaceInfo) {
+        event.preventDefault()
+        setSidebarCollapsed((collapsed) => !collapsed)
+      } else if (key === 'o' && !event.shiftKey) {
+        event.preventDefault()
+        void desktopHandlersRef.current.switchWorkspace?.()
       }
     }
     window.addEventListener('keydown', handleKeydown)
     return () => window.removeEventListener('keydown', handleKeydown)
+  }, [workspaceInfo])
+
+  useEffect(() => {
+    const title = workspaceInfo
+      ? `${activeProject?.title || workspaceInfo?.meta?.title || '叙事工坊'} — 叙事工坊`
+      : '叙事工坊'
+    void setDesktopWindowTitle(title)
+  }, [activeProject?.title, workspaceInfo])
+
+  useEffect(() => {
+    return subscribeDesktopEvents({
+      onMenuAction: (action) => {
+        if (action === 'open-workspace') void desktopHandlersRef.current.pickAndOpen?.({ create: false })
+        else if (action === 'new-workspace') void desktopHandlersRef.current.pickAndOpen?.({ create: true })
+        else if (action === 'switch-workspace') void desktopHandlersRef.current.switchWorkspace?.()
+        else if (action === 'close-workspace') void desktopHandlersRef.current.closeWorkspace?.()
+        else if (action === 'save-draft') void desktopHandlersRef.current.saveDraft?.()
+        else if (action === 'reveal-workspace') void desktopHandlersRef.current.revealWorkspace?.()
+        else if (action === 'toggle-sidebar') setSidebarCollapsed((collapsed) => !collapsed)
+        else if (action === 'search' && desktopHandlersRef.current.hasWorkspace) setSearchOpen((open) => !open)
+      },
+      onDragState: (active) => setDesktopDragging(Boolean(active)),
+      onDropPaths: (paths) => {
+        const target = paths?.[0]
+        if (target) void desktopHandlersRef.current.openWorkspaceFolder?.({ path: target })
+      },
+    })
   }, [])
+
+  // 工作区即真相：切回应用窗口时自动核对磁盘章节与当前章正文，同步外部编辑器改动。
+  useEffect(() => {
+    if (!workspaceInfo?.root || !activeProject?.id || !user) return undefined
+    let syncing = false
+    const handleFocus = async () => {
+      if (syncing || draftLoading) return
+      const projectId = activeProject.id
+      const chapterId = activeChapterId
+      const expectedKey = chapterId != null ? `${projectId}:${chapterId}` : ''
+      syncing = true
+      try {
+        const [chapterResponse, projectResponse] = await Promise.all([
+          api.getChapters(projectId),
+          api.getProject(projectId),
+        ])
+        const diskChapters = chapterResponse.chapters || []
+        setChapters(diskChapters)
+        if (projectResponse.project) {
+          setProjects((current) => current.map((project) => project.id === projectResponse.project.id ? projectResponse.project : project))
+          setActiveProject((current) => current?.id === projectResponse.project.id ? projectResponse.project : current)
+        }
+        setWorkspaceRevision((rev) => rev + 1)
+        if (chapterId != null && activeDraftKeyRef.current === expectedKey && diskChapters.some((item) => String(item.id) === String(chapterId))) {
+          const draftResponse = await api.getChapterDraft(projectId, chapterId)
+          const diskContent = draftResponse.content || ''
+          if (activeDraftKeyRef.current === expectedKey && diskContent !== savedDraftRef.current) {
+            if (draftRef.current === savedDraftRef.current) {
+              setDraft(diskContent)
+              draftRef.current = diskContent
+              savedDraftRef.current = diskContent
+              setDraftStatus('saved')
+              api.getChapterHistory(projectId, chapterId)
+                .then((historyResponse) => setHistorySnapshots(historyResponse.snapshots || []))
+                .catch(() => undefined)
+              setToast('已同步外部编辑器修改')
+            } else {
+              setToast('检测到外部编辑器修改了当前章节，已保留本地未保存内容')
+            }
+          }
+        }
+      } catch {
+        // 静默忽略切窗同步失败，避免打断写作。
+      } finally {
+        syncing = false
+      }
+    }
+    window.addEventListener('focus', handleFocus)
+    return () => window.removeEventListener('focus', handleFocus)
+  }, [activeChapterId, activeProject?.id, draftLoading, user, workspaceInfo?.root])
 
   const currentProject = projects.find((project) => project.id === activeProject?.id) || projects[0] || null
   const activeChapter = useMemo(() => chapters.find((chapter) => String(chapter.id) === String(activeChapterId)) || null, [activeChapterId, chapters])
@@ -773,6 +1049,7 @@ function App() {
         setActiveProject(projectResponse.project)
       }
       setDashboard(dashboardResponse.stats || null)
+      setWorkspaceRevision((rev) => rev + 1)
       let preservedConcurrentEdit = false
       if (draftResponse && activeDraftKeyRef.current === expectedDraftKey) {
         const content = draftResponse.content || ''
@@ -1397,8 +1674,142 @@ function App() {
     setAuthMode('login')
   }
 
-  if (authLoading) {
+  async function switchWorkspace() {
+    if (hasUnsavedDraft) {
+      try {
+        await saveDraft({ silent: true })
+      } catch {
+        return
+      }
+    }
+    // 不清空服务端工作区：记住当前工作区，用户取消时可一键返回。
+    if (workspaceInfo) setPreviousWorkspace(workspaceInfo)
+    setWorkspaceError('')
+    const listing = await api.getWorkspace().catch(() => null)
+    setRecentWorkspaces(listing?.recent || [])
+    setWorkspaceInfo(null)
+  }
+
+  async function closeWorkspace() {
+    if (hasUnsavedDraft) {
+      try {
+        await saveDraft({ silent: true })
+      } catch {
+        return
+      }
+    }
+    await api.closeWorkspace().catch(() => undefined)
+    setPreviousWorkspace(null)
+    setWorkspaceError('')
+    const listing = await api.getWorkspace().catch(() => null)
+    setRecentWorkspaces(listing?.recent || [])
+    setWorkspaceInfo(null)
+  }
+
+  function cancelWorkspaceSwitch() {
+    if (!previousWorkspace) return
+    setWorkspaceError('')
+    setWorkspaceInfo(previousWorkspace)
+    setPreviousWorkspace(null)
+  }
+
+  async function removeRecentWorkspace(targetPath) {
+    try {
+      const response = await api.removeRecentWorkspace(targetPath)
+      setRecentWorkspaces(response?.recent || [])
+    } catch (error) {
+      setWorkspaceError(error.message || '移除失败')
+    }
+  }
+
+  async function revealWorkspace(customPath = '') {
+    const target = String(customPath || '').trim() || workspaceInfo?.root || previousWorkspace?.root
+    if (!target) return
+    try {
+      const ok = await revealWorkspaceInFileManager(target)
+      if (!ok) setToast(`当前工作区路径：${target}`)
+    } catch (error) {
+      setToast(error.message || '无法打开文件管理器')
+    }
+  }
+
+  async function saveActiveEditorOrDraft(options = {}) {
+    if (typeof editorSaveOverrideRef.current === 'function') {
+      return editorSaveOverrideRef.current(options)
+    }
+    return saveDraft(options)
+  }
+
+  async function openWorkspaceFolder(input) {
+    if (hasUnsavedDraft) {
+      try {
+        await saveDraft({ silent: true })
+      } catch {
+        return
+      }
+    }
+    setWorkspaceBusy(true)
+    setWorkspaceError('')
+    try {
+      const response = await api.openWorkspace(input)
+      setPreviousWorkspace(null)
+      setWorkspaceInfo(response.workspace)
+      const listing = await api.getWorkspace().catch(() => null)
+      if (listing?.recent) setRecentWorkspaces(listing.recent)
+      // 打开后重新拉一次作品，让编辑器立刻绑定到这本工作区。
+      window.location.reload()
+    } catch (error) {
+      setWorkspaceError(error.message || '无法打开该文件夹')
+    } finally {
+      setWorkspaceBusy(false)
+    }
+  }
+
+  async function pickAndOpenWorkspace({ create = false } = {}) {
+    if (desktopDialogOpenRef.current || workspaceBusy) return
+    if (!isDesktopShell()) {
+      await switchWorkspace()
+      return
+    }
+    desktopDialogOpenRef.current = true
+    try {
+      const selected = await pickWorkspaceFolder({
+        title: create ? '选择新建作品所在文件夹' : '选择作品工作区',
+        buttonLabel: create ? '新建并打开' : '打开',
+      })
+      if (selected) await openWorkspaceFolder({ path: selected, create })
+    } finally {
+      desktopDialogOpenRef.current = false
+    }
+  }
+
+  desktopHandlersRef.current = {
+    pickAndOpen: pickAndOpenWorkspace,
+    switchWorkspace,
+    closeWorkspace,
+    saveDraft: saveActiveEditorOrDraft,
+    revealWorkspace: () => revealWorkspace(),
+    openWorkspaceFolder,
+    hasWorkspace: Boolean(workspaceInfo),
+  }
+
+  if (workspaceLoading || authLoading) {
     return <div className="auth-loading"><div className="brand-mark"><span>叙</span></div><LoaderCircle size={20} className="spin" /><span>正在恢复创作空间</span></div>
+  }
+
+  if (!workspaceInfo) {
+    return (
+      <WorkspacePicker
+        recent={recentWorkspaces}
+        error={workspaceError}
+        busy={workspaceBusy}
+        canCancel={Boolean(previousWorkspace)}
+        isDragging={desktopDragging}
+        onOpen={openWorkspaceFolder}
+        onCancel={cancelWorkspaceSwitch}
+        onRemoveRecent={removeRecentWorkspace}
+      />
+    )
   }
 
   if (!user) {
@@ -1409,12 +1820,19 @@ function App() {
     <div className={`app-shell web-surface ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
       <aside className={`sidebar ${showMobileMenu ? 'is-open' : ''}`}>
         <div className="brand-lockup">
-          <div className="brand-mark"><span>叙</span></div>
+          <div className="brand-mark" title={workspaceInfo?.meta?.title || '叙事工坊'}><span>叙</span></div>
           <div className="brand-copy">
-            <div className="brand-name">叙事工坊</div>
-            <div className="brand-subtitle">STORY STUDIO</div>
+            <div className="brand-name" title={workspaceInfo?.root || ''}>{workspaceInfo?.meta?.title || '叙事工坊'}</div>
+            <button
+              type="button"
+              className="brand-subtitle brand-workspace-switch"
+              title={workspaceInfo?.root || '切换本地工作区'}
+              onClick={switchWorkspace}
+            >
+              切换工作区
+            </button>
           </div>
-          <button type="button" className="sidebar-collapse-button" aria-label={sidebarCollapsed ? '展开左侧栏' : '收起左侧栏'} title={sidebarCollapsed ? '展开左侧栏' : '收起左侧栏'} onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}>
+          <button type="button" className="sidebar-collapse-button" aria-label={sidebarCollapsed ? '展开左侧栏' : '收起左侧栏'} title={sidebarCollapsed ? `展开左侧栏 (${formatShortcut('b')})` : `收起左侧栏 (${formatShortcut('b')})`} onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}>
             {sidebarCollapsed ? <PanelRight size={16} /> : <PanelLeft size={16} />}
           </button>
         </div>
@@ -1425,42 +1843,40 @@ function App() {
             <button key={id} className={`nav-item ${activeSection === id ? 'active' : ''}`} aria-label={label} title={sidebarCollapsed ? label : undefined} onClick={() => selectSection(id)}>
               <Icon size={17} strokeWidth={1.8} />
               <span>{label}</span>
-              {id === 'library' && <span className="nav-count">{ideas.length}</span>}
+              {id === 'library' && ideas.length > 0 && <span className="nav-count">{ideas.length}</span>}
             </button>
           ))}
         </nav>
 
-        <div className="sidebar-section-label recent-label">我的书架 · {projects.length}</div>
-        <div className="recent-projects project-shelf">
-          {projects.map((project) => (
-            <button key={project.id} className={`recent-project ${String(currentProject?.id) === String(project.id) ? 'active' : ''}`} onClick={() => openProject(project)}>
-              <span className={`mini-cover ${project.cover}`} aria-hidden="true">{project.title.slice(0, 1)}</span>
-              <span className="recent-project-name">{project.title}</span>
-              {String(currentProject?.id) === String(project.id) && <span className="active-dot" />}
-            </button>
-          ))}
-          {!projects.length && <p className="project-shelf-empty">新建作品后会显示在这里</p>}
-        </div>
+        {projects.length > 1 && <>
+          <div className="sidebar-section-label recent-label">我的书架 · {projects.length}</div>
+          <div className="recent-projects project-shelf">
+            {projects.map((project) => (
+              <button key={project.id} className={`recent-project ${String(currentProject?.id) === String(project.id) ? 'active' : ''}`} onClick={() => openProject(project)}>
+                <span className={`mini-cover ${project.cover}`} aria-hidden="true">{project.title.slice(0, 1)}</span>
+                <span className="recent-project-name">{project.title}</span>
+                {String(currentProject?.id) === String(project.id) && <span className="active-dot" />}
+              </button>
+            ))}
+          </div>
+        </>}
 
         <div className="sidebar-bottom">
-          <button className={`nav-item theme-toggle ${theme}`} aria-label={theme === 'dark' ? '切换为日间模式' : '切换为夜间模式'} title={sidebarCollapsed ? (theme === 'dark' ? '日间模式' : '夜间模式') : undefined} onClick={toggleTheme}>
+          {isDesktopShell() && workspaceInfo?.root && (
+            <button className="nav-item" aria-label="在文件管理器中打开" title={sidebarCollapsed ? '在文件管理器中打开' : workspaceInfo.root} onClick={() => void revealWorkspace()}>
+              <FolderTree size={17} strokeWidth={1.8} />
+              <span>打开文件夹</span>
+            </button>
+          )}
+          <button className="nav-item" aria-label="切换工作区" title={sidebarCollapsed ? `切换工作区 (${formatShortcut('o')})` : undefined} onClick={switchWorkspace}>
+            <FolderOpen size={17} strokeWidth={1.8} />
+            <span>切换工作区</span>
+          </button>
+          <button className={`nav-item theme-toggle ${theme}`} aria-label={theme === 'dark' ? '切换为日间模式' : '切换为夜间模式'} title={sidebarCollapsed ? (theme === 'dark' ? '切换为日间模式' : '切换为夜间模式') : undefined} onClick={toggleTheme}>
             <span className="theme-toggle-icon" aria-hidden="true"><Moon className="theme-moon" size={17} strokeWidth={1.8} /><Sun className="theme-sun" size={17} strokeWidth={1.8} /></span>
             <span>{theme === 'dark' ? '日间模式' : '夜间模式'}</span>
           </button>
           <button className="nav-item" aria-label="设置" title={sidebarCollapsed ? '设置' : undefined} onClick={() => setSettingsCategory('appearance')}><Settings2 size={17} strokeWidth={1.8} /><span>设置</span></button>
-          <button className="nav-item" aria-label="退出登录" title={sidebarCollapsed ? '退出登录' : undefined} onClick={logout}><LogOut size={17} strokeWidth={1.8} /><span>退出登录</span></button>
-          <div className="profile-chip" ref={profileMenuRef}>
-            <div className="avatar">{user.name.slice(0, 1)}</div>
-            <div className="profile-copy"><strong>{user.name}</strong><span>{user.email}</span></div>
-            <button type="button" className={`profile-more-button ${profileMenuOpen ? 'active' : ''}`} aria-label="打开账户菜单" aria-expanded={profileMenuOpen} onClick={() => setProfileMenuOpen((open) => !open)}><MoreHorizontal size={16} /></button>
-            {profileMenuOpen && <div className="profile-menu" role="menu">
-              <div className="profile-menu-heading"><div className="avatar small">{user.name.slice(0, 1)}</div><span><strong>{user.name}</strong><small>{user.email}</small></span></div>
-              <button type="button" role="menuitem" onClick={() => { setProfileMenuOpen(false); selectSection('profile') }}><UserRound size={14} /><span>个人中心</span></button>
-              <button type="button" role="menuitem" onClick={() => { setProfileMenuOpen(false); setSettingsCategory('appearance') }}><Settings2 size={14} /><span>设置</span></button>
-              <span className="profile-menu-divider" />
-              <button type="button" role="menuitem" className="danger" onClick={() => { setProfileMenuOpen(false); logout() }}><LogOut size={14} /><span>退出登录</span></button>
-            </div>}
-          </div>
         </div>
       </aside>
 
@@ -1471,18 +1887,17 @@ function App() {
             <span>{navItems.find((item) => item.id === activeSection)?.label || '叙事工坊'}</span>
           </div>
           <div className="topbar-actions">
-            <button className="search-button" onClick={() => setSearchOpen(true)}><Search size={17} /><span>搜索</span><kbd>⌘ K</kbd></button>
+            <button className="search-button" onClick={() => setSearchOpen(true)}><Search size={17} /><span>搜索</span><kbd>{formatShortcut('k')}</kbd></button>
             <button className="primary-button top-new-button" onClick={() => setShowNew(true)}><Plus size={17} />新建作品</button>
           </div>
         </header>}
 
         <div className="content-wrap">
-          {activeSection === 'editor' && currentProject && <Editor project={currentProject} projects={projects} skills={skillCatalog} chapters={chapters} activeChapter={activeChapter} ideas={ideas} onDeleteIdea={deleteIdea} foreshadows={foreshadows} storyMemories={storyMemories.filter((memory) => memory.projectId === currentProject.id)} onUpdateStoryMemory={updateStoryMemory} onDeleteStoryMemory={deleteStoryMemory} onConfirmStoryMemories={confirmStoryMemories} onCreateForeshadow={createForeshadow} onUpdateForeshadow={updateForeshadow} onDeleteForeshadow={deleteForeshadow} draft={draft} onDraftChange={updateDraft} draftStatus={draftStatus} draftLoading={draftLoading} wordCount={wordCount} historySnapshots={historySnapshots} historyLoading={historyLoading} onCreateHistory={createHistorySnapshot} lastAiRestore={lastAiRestore} onAiApplied={(snapshot) => setLastAiRestore(snapshot)} onAiRestored={() => setLastAiRestore(null)} onArtifactsApplied={refreshGeneratedArtifacts} onNotify={notify} onSave={saveDraft} onReview={reviewChapter} reviewLoading={reviewLoading} reviewPlatform={reviewPlatform} onPlatformChange={setReviewPlatform} onDeslop={deslopChapter} deslopLoading={deslopLoading} onNewChapter={createChapter} onSplitChapter={splitChapter} onSelectChapter={selectChapter} onRenameChapter={renameChapter} onUpdateChapterState={updateChapterState} onDeleteChapter={deleteChapter} onOpenProject={openProject} onOpenSkill={openSkillRunner} onOpenSettings={() => setSettingsCategory('model')} preferences={editorPreferences} onPreferencesChange={updateEditorPreferences} applyRequest={editorApplyRequest} onApplyRequestHandled={() => setEditorApplyRequest(null)} />}
+          {activeSection === 'editor' && currentProject && <Editor project={currentProject} projects={projects} workspaceRoot={workspaceInfo?.root || ''} workspaceRevision={workspaceRevision} skills={skillCatalog} chapters={chapters} activeChapter={activeChapter} ideas={ideas} onDeleteIdea={deleteIdea} foreshadows={foreshadows} storyMemories={storyMemories.filter((memory) => memory.projectId === currentProject.id)} onUpdateStoryMemory={updateStoryMemory} onDeleteStoryMemory={deleteStoryMemory} onConfirmStoryMemories={confirmStoryMemories} onCreateForeshadow={createForeshadow} onUpdateForeshadow={updateForeshadow} onDeleteForeshadow={deleteForeshadow} draft={draft} onDraftChange={updateDraft} draftStatus={draftStatus} draftLoading={draftLoading} wordCount={wordCount} historySnapshots={historySnapshots} historyLoading={historyLoading} onCreateHistory={createHistorySnapshot} lastAiRestore={lastAiRestore} onAiApplied={(snapshot) => setLastAiRestore(snapshot)} onAiRestored={() => setLastAiRestore(null)} onArtifactsApplied={refreshGeneratedArtifacts} onNotify={notify} onSave={saveDraft} onRegisterSaveHandler={(handler) => { editorSaveOverrideRef.current = handler }} onEditProject={() => setEditProjectTarget(currentProject)} onRevealPath={revealWorkspace} onReview={reviewChapter} reviewLoading={reviewLoading} reviewPlatform={reviewPlatform} onPlatformChange={setReviewPlatform} onDeslop={deslopChapter} deslopLoading={deslopLoading} onNewChapter={createChapter} onSplitChapter={splitChapter} onSelectChapter={selectChapter} onRenameChapter={renameChapter} onUpdateChapterState={updateChapterState} onDeleteChapter={deleteChapter} onOpenProject={openProject} onOpenSkill={openSkillRunner} onOpenSettings={() => setSettingsCategory('model')} preferences={editorPreferences} onPreferencesChange={updateEditorPreferences} applyRequest={editorApplyRequest} onApplyRequestHandled={() => setEditorApplyRequest(null)} />}
           {activeSection === 'editor' && !currentProject && <div className="page inner-page workspace-empty"><div className="empty-state"><div className="empty-state-icon"><BookOpen size={28} /></div><h2>还没有作品</h2><p>新建或导入作品后，工作台会直接显示正文和助手。</p><div className="empty-state-actions"><button className="primary-button" onClick={() => setShowNew(true)}><BookPlus size={17} />新建作品</button><button className="secondary-button" onClick={() => setImportProjectOpen(true)}><Download size={16} />导入文稿</button></div></div></div>}
           {activeSection === 'works' && <Works projects={projects} onOpen={openProject} onNew={() => setShowNew(true)} onEdit={(p) => setEditProjectTarget(p)} onDelete={deleteProject} onImport={() => setImportProjectOpen(true)} />}
           {activeSection === 'relations' && <RelationshipGraphPage projects={projects} onNotify={notify} onCreateProject={() => setShowNew(true)} />}
           {activeSection === 'library' && <LibraryView ideas={ideas} onCreate={createIdea} onEditIdea={editIdea} onDeleteIdea={deleteIdea} projects={projects} />}
-          {activeSection === 'skill-market' && <SkillMarket user={user} onNotify={notify} onSkillsChanged={refreshSkills} />}
           {activeSection === 'stats' && <WritingStats stats={dashboard} projects={projects} />}
           {activeSection === 'profile' && <ProfileCenter user={user} stats={dashboard} projects={projects} onNavigate={selectSection} onOpenSettings={() => setSettingsCategory('model')} onOpenProject={openProject} />}
         </div>
@@ -1503,6 +1918,7 @@ function App() {
       {searchOpen && <SearchModal projects={projects} chapters={chapters} ideas={ideas} onClose={() => setSearchOpen(false)} onOpenProject={openProject} onSelectChapter={selectChapter} onNavigate={selectSection} />}
       {editProjectTarget && <EditProjectModal project={editProjectTarget} onClose={() => setEditProjectTarget(null)} onSave={(updates) => { editProject(editProjectTarget, updates); setEditProjectTarget(null) }} />}
       {toast && <div className={`toast ${toastKind(toast)}`} role="status" aria-live="polite">{toastKind(toast) === 'loading' ? <LoaderCircle size={16} className="spin" /> : toastKind(toast) === 'error' ? <Info size={16} /> : <Check size={16} />}{toast}</div>}
+      {desktopDragging && <DesktopDropOverlay />}
     </div>
   )
 }
@@ -1913,196 +2329,6 @@ function Overview({ projects, stats, onOpen, onNew, onNavigate }) {
           <section className="recent-section"><div className="section-heading compact"><div><span className="section-overline">作品空间</span><h2>最近的作品</h2></div><button className="text-button" onClick={() => onNavigate('works')}>管理作品 <ArrowUpRight size={15} /></button></div><div className="project-grid">{projects.map((project) => <ProjectCard key={project.id} project={project} onOpen={onOpen} />)}</div></section>
         </>
       )}
-    </div>
-  )
-}
-
-function WritingAssistantPage({ session, loading, skills, onSend, onClear, onReviewProposal, onOpenSettings, onNotify, onOpenProject }) {
-  const [input, setInput] = useState('')
-  const [selectedSkill, setSelectedSkill] = useState('')
-  const [webFetch, setWebFetch] = useState(false)
-  const [model, setModel] = useState('')
-  const [modelList, setModelList] = useState([])
-  const [modelLoading, setModelLoading] = useState(false)
-  const [modelSaving, setModelSaving] = useState(false)
-  const [customQuestionId, setCustomQuestionId] = useState('')
-  const [customAnswer, setCustomAnswer] = useState('')
-  const conversationRef = useRef(null)
-  const requirements = session?.requirements || {}
-  const messages = session?.messages || []
-  const questions = session?.questions || []
-  const hasStarted = messages.length > 0
-  const needsModel = messages.at(-1)?.role === 'assistant' && messages.at(-1)?.text?.includes('配置模型')
-  const availableSkills = (skills || []).filter((item) => item.name !== 'story' && callableSkill(item))
-  const starterPrompts = [
-    '我想写一本小说',
-    '我想写一个现代都市故事',
-    '帮我构思一个悬疑短篇',
-  ]
-
-  useEffect(() => {
-    if (selectedSkill && !availableSkills.some((item) => item.name === selectedSkill)) setSelectedSkill('')
-  }, [availableSkills, selectedSkill])
-
-  useEffect(() => {
-    let mounted = true
-    api.getSettings()
-      .then((response) => { if (mounted) setModel(response.settings?.model || '') })
-      .catch(() => undefined)
-    return () => { mounted = false }
-  }, [])
-
-  useEffect(() => {
-    const node = conversationRef.current
-    if (!node) return
-    node.scrollTop = node.scrollHeight
-  }, [messages, loading, session?.phase])
-
-  async function loadModels() {
-    if (modelLoading || modelList.length) return
-    setModelLoading(true)
-    try {
-      const response = await api.getModels()
-      setModelList(response.models || [])
-    } catch (error) {
-      onNotify(error.message || '获取模型列表失败')
-    } finally {
-      setModelLoading(false)
-    }
-  }
-
-  async function changeModel(nextModel) {
-    setModel(nextModel)
-    setModelSaving(true)
-    try {
-      await api.updateSettings({ model: nextModel })
-      onNotify(`已切换全局模型：${nextModel}`)
-    } catch (error) {
-      onNotify(error.message || '切换模型失败')
-    } finally {
-      setModelSaving(false)
-    }
-  }
-
-  function send(message) {
-    const options = {}
-    if (selectedSkill) options.skill = selectedSkill
-    if (webFetch) options.web_fetch = true
-    onSend(message, options)
-  }
-
-  function toggleWebFetch() {
-    const next = !webFetch
-    setWebFetch(next)
-    onNotify(next
-      ? '网页读取已开启：夜雨可以直接读取公开网页链接'
-      : '网页读取已关闭')
-  }
-
-  function submitCustomQuestion(event, questionId) {
-    event?.preventDefault()
-    const value = customAnswer.trim()
-    if (!value || loading) return
-    setCustomQuestionId('')
-    setCustomAnswer('')
-    send(value)
-  }
-
-  function submit(event) {
-    event?.preventDefault()
-    const message = input.trim()
-    if (!message || loading) return
-    setInput('')
-    send(message)
-  }
-
-  function handleKeyDown(event) {
-    if (event.key === 'Enter' && !event.shiftKey) {
-      event.preventDefault()
-      submit(event)
-    }
-  }
-
-  return (
-    <div className="page assistant-page">
-      <div className="assistant-chat-shell">
-        <header className="assistant-chat-header">
-          <div className="assistant-chat-title">
-            <span className="assistant-chat-mark"><Bot size={18} /></span>
-            <div>
-              <small>统一 AI 创作入口</small>
-              <h1>{ASSISTANT_NAME}</h1>
-            </div>
-          </div>
-          <div className="assistant-chat-actions">
-            {session && <button className="text-button" disabled={loading} onClick={onClear}>{session.phase === 'writing' ? '开始另一本' : '新对话'}</button>}
-          </div>
-        </header>
-
-        <div className="assistant-chat-stream" ref={conversationRef} aria-live="polite">
-          {!hasStarted && !loading && (
-            <div className="assistant-chat-empty">
-              <div className="assistant-chat-empty-icon"><Bot size={28} /></div>
-              <h2>从一个想法开始</h2>
-              <p>描述你的目标。我会自动选择合适的 Skill；信息不足时，会像计划模式一样只确认真正影响下一步的内容。</p>
-              <div className="assistant-chat-starters">
-                {starterPrompts.map((item) => <button type="button" key={item} disabled={loading} onClick={() => send(item)}>{item}</button>)}
-              </div>
-            </div>
-          )}
-
-          {messages.map((message) => (
-            <div className={`assistant-chat-message ${message.role}`} key={message.id}>
-              <div className="assistant-chat-avatar" aria-hidden="true">{message.role === 'assistant' ? <Bot size={15} /> : <UserRound size={15} />}</div>
-              <div className="assistant-chat-bubble"><p>{message.text}</p></div>
-            </div>
-          ))}
-
-          {questions.length > 0 && !loading && session?.phase !== 'awaiting_confirmation' && (
-            <div className="assistant-plan-questions">
-              {questions.map((question) => (
-                <section className="assistant-plan-question" key={question.id}>
-                  <span>需要确认</span>
-                  <h3>{question.question}</h3>
-                  {question.options?.length > 0 && <div>{[
-                    ...question.options,
-                    ...(question.options.some((option) => /^(其他|自定义|other)$/i.test(option.label || '')) ? [] : [{ label: '其他', value: '__custom__', description: '自定义输入' }]),
-                  ].map((option) => <button type="button" key={option.value} onClick={() => option.value === '__custom__' ? setCustomQuestionId(question.id) : send(option.value)}><strong>{option.label}</strong>{option.description && <small>{option.description}</small>}</button>)}</div>}
-                  {customQuestionId === question.id && <form className="assistant-plan-custom" onSubmit={(event) => submitCustomQuestion(event, question.id)}><input autoFocus value={customAnswer} maxLength={1000} onChange={(event) => setCustomAnswer(event.target.value)} placeholder="输入你的自定义答案…" aria-label="自定义答案" /><button type="submit" disabled={!customAnswer.trim()}>继续</button></form>}
-                </section>
-              ))}
-            </div>
-          )}
-
-          {loading && (
-            <div className="assistant-chat-message assistant loading">
-              <div className="assistant-chat-avatar" aria-hidden="true"><LoaderCircle size={15} className="spin" /></div>
-              <div className="assistant-chat-bubble"><p>正在理解目标并规划下一步…</p></div>
-            </div>
-          )}
-        </div>
-
-        <div className="assistant-chat-composer">
-          {session?.phase === 'awaiting_confirmation' && session.proposal && <button type="button" className="dark-button assistant-chat-proposal" onClick={onReviewProposal}><BookOpenCheck size={16} />查看并确认建书方案</button>}
-          {needsModel && <button type="button" className="secondary-button assistant-chat-settings" onClick={onOpenSettings}><Settings2 size={15} />配置模型</button>}
-          {session?.phase === 'writing' && session.projectId && <div className="assistant-chat-complete"><p><Check size={15} />作品已创建，可以进入编辑器继续写作。</p><button type="button" className="primary-button" onClick={() => onOpenProject(session.projectId)}><PenLine size={15} />打开作品</button></div>}
-
-          {session?.phase !== 'writing' && (
-            <>
-              <form className="assistant-chat-form" onSubmit={submit}>
-                <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={handleKeyDown} rows={1} maxLength={4000} disabled={loading || session?.phase === 'awaiting_confirmation'} placeholder={hasStarted ? '继续补充，或直接提出新的创作任务…' : '描述你的创作目标…'} aria-label="输入创作想法" />
-                <button type="submit" className="assistant-send" disabled={loading || !input.trim()} aria-label="发送创作想法" title="发送"><Send size={16} /></button>
-              </form>
-              <div className="assistant-composer-tools">
-                <button type="button" className={`composer-toggle ${webFetch ? 'active' : ''}`} aria-pressed={webFetch} title={webFetch ? '关闭网页读取' : '开启后夜雨可读取公开网页'} onClick={toggleWebFetch}><Globe size={13} /><span>{webFetch ? '网页读取已开启' : '网页读取'}</span></button>
-                <label title="自动选择或强制指定 Skill"><Wand2 size={13} /><select value={selectedSkill} onChange={(event) => setSelectedSkill(event.target.value)}><option value="">自动选择 Skill</option>{availableSkills.map((item) => <option key={item.name} value={item.name}>{item.displayName || skillMeta[item.name]?.label || item.name}</option>)}</select></label>
-                <label title="切换后同步到全局设置"><Bot size={13} /><select value={model} disabled={modelSaving} onFocus={loadModels} onChange={(event) => changeModel(event.target.value)}><option value="">{modelLoading ? '读取模型中…' : '选择模型'}</option>{model && !modelList.includes(model) && <option value={model}>{model}</option>}{modelList.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
-              </div>
-            </>
-          )}
-          <p className="assistant-chat-hint">Enter 发送 · Shift+Enter 换行 · 模型切换同步全局设置</p>
-        </div>
-      </div>
     </div>
   )
 }
@@ -2634,7 +2860,122 @@ function RelationshipGraphPage({ projects, onNotify, onCreateProject }) {
     </>}
   </div>
 }
-function Editor({ project, projects = [], skills = [], chapters, activeChapter, ideas, onDeleteIdea, foreshadows = [], storyMemories = [], onUpdateStoryMemory, onDeleteStoryMemory, onConfirmStoryMemories, onCreateForeshadow, onUpdateForeshadow, onDeleteForeshadow, draft, onDraftChange, draftStatus, draftLoading, wordCount, historySnapshots = [], historyLoading = false, onCreateHistory, lastAiRestore = null, onAiApplied, onAiRestored, onArtifactsApplied, onNotify, onSave, onReview, reviewLoading, reviewPlatform, onPlatformChange, onDeslop, deslopLoading, onNewChapter, onSplitChapter, onSelectChapter, onRenameChapter, onUpdateChapterState, onDeleteChapter, onOpenProject, onOpenSkill, onOpenSettings, preferences, onPreferencesChange, applyRequest, onApplyRequestHandled }) {
+function WorkspaceFileTree({
+  nodes = [],
+  depth = 0,
+  expandedDirs,
+  activeFilePath,
+  activeChapterId,
+  workspaceRoot,
+  onToggleDir,
+  onOpenFile,
+  onRevealNode,
+  onDeleteFile,
+}) {
+  const desktop = isDesktopShell()
+  return nodes.map((node) => {
+    if (node.type === 'directory') {
+      const expanded = expandedDirs.has(node.path)
+      const fileCount = countTreeFiles(node.children)
+      return (
+        <div key={node.path} className="ws-tree-branch">
+          <div className="ws-tree-dir-row">
+            <button
+              type="button"
+              className={`ws-tree-dir ${expanded ? 'expanded' : ''}`}
+              style={{ paddingLeft: `${10 + depth * 14}px` }}
+              onClick={() => onToggleDir(node.path)}
+              aria-expanded={expanded}
+            >
+              {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+              {expanded ? <FolderOpen size={14} className="ws-tree-folder-icon" /> : <Folder size={14} className="ws-tree-folder-icon" />}
+              <span className="ws-tree-label">{node.name}</span>
+              <span className="ws-tree-count">{fileCount}</span>
+            </button>
+            {desktop && workspaceRoot && (
+              <button
+                type="button"
+                className="ws-tree-action"
+                aria-label={`在文件管理器中打开 ${node.name}`}
+                title="在文件管理器中打开"
+                onClick={() => onRevealNode(node)}
+              >
+                <FolderTree size={12} />
+              </button>
+            )}
+          </div>
+          {expanded && (
+            node.children?.length ? (
+              <WorkspaceFileTree
+                nodes={node.children}
+                depth={depth + 1}
+                expandedDirs={expandedDirs}
+                activeFilePath={activeFilePath}
+                activeChapterId={activeChapterId}
+                workspaceRoot={workspaceRoot}
+                onToggleDir={onToggleDir}
+                onOpenFile={onOpenFile}
+                onRevealNode={onRevealNode}
+                onDeleteFile={onDeleteFile}
+              />
+            ) : (
+              <div className="ws-tree-empty-dir" style={{ paddingLeft: `${28 + depth * 14}px` }}>空文件夹</div>
+            )
+          )}
+        </div>
+      )
+    }
+
+    const isMeta = isReadOnlyWorkspaceFile(node.path)
+    const isChapter = node.chapterNumber != null
+    const isActive = activeFilePath
+      ? activeFilePath === node.path
+      : (isChapter && Number(node.chapterNumber) === Number(activeChapterId))
+    const isCodeLike = /\.(json|ya?ml|toml|csv)$/i.test(node.name)
+    return (
+      <div key={node.path} className={`ws-tree-file-row ${isActive ? 'active' : ''}`}>
+        <button
+          type="button"
+          className="ws-tree-file-open"
+          style={{ paddingLeft: `${14 + depth * 14}px` }}
+          title={node.path}
+          onClick={() => onOpenFile(node)}
+        >
+          {isCodeLike ? <FileCode2 size={14} className="ws-tree-file-icon" /> : <FileText size={14} className="ws-tree-file-icon" />}
+          <span className="ws-tree-label">{node.name}</span>
+          {isChapter && <em className="ws-tree-badge">第{node.chapterNumber}章</em>}
+          {isMeta && <em className="ws-tree-badge">配置</em>}
+        </button>
+        <div className="ws-tree-row-actions">
+          {desktop && workspaceRoot && (
+            <button
+              type="button"
+              className="ws-tree-action"
+              aria-label={`定位 ${node.name}`}
+              title="在文件管理器中定位"
+              onClick={() => onRevealNode(node)}
+            >
+              <FolderTree size={12} />
+            </button>
+          )}
+          {!isMeta && !isChapter && (
+            <button
+              type="button"
+              className="ws-tree-action danger"
+              aria-label={`删除 ${node.name}`}
+              title="删除本地文件"
+              onClick={() => onDeleteFile(node)}
+            >
+              <Trash2 size={12} />
+            </button>
+          )}
+        </div>
+      </div>
+    )
+  })
+}
+
+function Editor({ project, projects = [], workspaceRoot = '', workspaceRevision = 0, skills = [], chapters, activeChapter, ideas, onDeleteIdea, foreshadows = [], storyMemories = [], onUpdateStoryMemory, onDeleteStoryMemory, onConfirmStoryMemories, onCreateForeshadow, onUpdateForeshadow, onDeleteForeshadow, draft, onDraftChange, draftStatus, draftLoading, wordCount, historySnapshots = [], historyLoading = false, onCreateHistory, lastAiRestore = null, onAiApplied, onAiRestored, onArtifactsApplied, onNotify, onSave, onRegisterSaveHandler, onEditProject, onRevealPath, onReview, reviewLoading, reviewPlatform, onPlatformChange, onDeslop, deslopLoading, onNewChapter, onSplitChapter, onSelectChapter, onRenameChapter, onUpdateChapterState, onDeleteChapter, onOpenProject, onOpenSkill, onOpenSettings, preferences, onPreferencesChange, applyRequest, onApplyRequestHandled }) {
   const [menuOpenId, setMenuOpenId] = useState(null)
   const [renameTarget, setRenameTarget] = useState(null)
   const [renameValue, setRenameValue] = useState('')
@@ -2689,10 +3030,12 @@ function Editor({ project, projects = [], skills = [], chapters, activeChapter, 
   const [assistantAttachmentLoading, setAssistantAttachmentLoading] = useState(false)
   const [openChapterIds, setOpenChapterIds] = useState([])
   const [styleMenuOpen, setStyleMenuOpen] = useState(false)
+  const [moreToolsOpen, setMoreToolsOpen] = useState(false)
   const [editorBold, setEditorBold] = useState(false)
   const [editorItalic, setEditorItalic] = useState(false)
   const [speaking, setSpeaking] = useState(false)
   const [agentModel, setAgentModel] = useState('')
+  const [agentHasApiKey, setAgentHasApiKey] = useState(true)
   const [agentModels, setAgentModels] = useState([])
   const [agentModelsLoading, setAgentModelsLoading] = useState(false)
   const [agentReasoningEffort, setAgentReasoningEffort] = useState('')
@@ -2701,7 +3044,19 @@ function Editor({ project, projects = [], skills = [], chapters, activeChapter, 
   const [agentContextWindow, setAgentContextWindow] = useState(100000)
   const [agentCompaction, setAgentCompaction] = useState({ enabled: true, strategy: 'context-full', thresholdPercent: -1, thresholdTokens: -1, reserveTokens: null, keepRecentTokens: 20000 })
   const [agentSettingSaving, setAgentSettingSaving] = useState(false)
-  const [agentWebFetch, setAgentWebFetch] = useState(true)
+  const [workspaceTree, setWorkspaceTree] = useState([])
+  const [workspaceTreeLoading, setWorkspaceTreeLoading] = useState(false)
+  const [expandedDirs, setExpandedDirs] = useState(() => new Set(['正文', '大纲', '设定', '追踪', '参考资料']))
+  const [activeWorkspaceFile, setActiveWorkspaceFile] = useState(null)
+  const [newFileModalOpen, setNewFileModalOpen] = useState(false)
+  const [newFileFolder, setNewFileFolder] = useState('设定')
+  const [newFileName, setNewFileName] = useState('')
+  const [newFileError, setNewFileError] = useState('')
+  const [newFileSaving, setNewFileSaving] = useState(false)
+  const [diskFileDeleteTarget, setDiskFileDeleteTarget] = useState(null)
+  const [diskFileDeleteLoading, setDiskFileDeleteLoading] = useState(false)
+  const activeWorkspaceFileRef = useRef(null)
+  activeWorkspaceFileRef.current = activeWorkspaceFile
   
   const agentMode = 'build'
   const [agentPickerOpen, setAgentPickerOpen] = useState(null)
@@ -2722,6 +3077,7 @@ function Editor({ project, projects = [], skills = [], chapters, activeChapter, 
   const autoAppliedRunsRef = useRef(new Set())
   const assistantNotificationRef = useRef({ ready: false, seen: new Set() })
   const agentControlsRef = useRef(null)
+  const moreToolsRef = useRef(null)
   const editorLayoutRef = useRef(null)
   const workspaceResizeRef = useRef(null)
   const displayChapter = activeChapter || chapters.at(-1) || { id: 1, title: '第一章', words: '0' }
@@ -2750,6 +3106,10 @@ function Editor({ project, projects = [], skills = [], chapters, activeChapter, 
     let mounted = true
     const applyAgentSettings = (settings) => {
       if (!mounted) return
+      const profiles = Array.isArray(settings?.modelProfiles) ? settings.modelProfiles : []
+      const activeProfile = profiles.find((profile) => profile?.id === settings?.activeModelProfileId)
+      const hasKey = Boolean(settings?.apiKeyMask || activeProfile?.apiKeyMask)
+      setAgentHasApiKey(hasKey)
       setAgentModel(settings?.model || '')
       setAgentReasoningEffort(settings?.reasoningEffort || '')
       setAgentModelCapabilities(settings?.modelCapabilities || null)
@@ -2777,6 +3137,22 @@ function Editor({ project, projects = [], skills = [], chapters, activeChapter, 
     const id = String(displayChapter.id)
     setOpenChapterIds((current) => current.includes(id) ? current : [...current, id].slice(-5))
   }, [displayChapter.id])
+
+  useEffect(() => {
+    if (!moreToolsOpen) return undefined
+    function closeOnOutside(event) {
+      if (!moreToolsRef.current?.contains(event.target)) setMoreToolsOpen(false)
+    }
+    function closeOnEscape(event) {
+      if (event.key === 'Escape') setMoreToolsOpen(false)
+    }
+    document.addEventListener('mousedown', closeOnOutside)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('mousedown', closeOnOutside)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [moreToolsOpen])
 
   useEffect(() => {
     if (!agentPickerOpen) return undefined
@@ -3205,11 +3581,108 @@ function Editor({ project, projects = [], skills = [], chapters, activeChapter, 
     setHistoryVersion((version) => version + 1)
   }, [displayChapter.id, historyLoading])
 
+  async function refreshWorkspaceTree({ notifyOnError = false } = {}) {
+    if (!workspaceRoot) return
+    setWorkspaceTreeLoading(true)
+    try {
+      const response = await api.getWorkspaceTree()
+      setWorkspaceTree(Array.isArray(response?.tree) ? response.tree : [])
+    } catch (error) {
+      if (notifyOnError) onNotify(error.message || '工作区目录读取失败')
+    } finally {
+      setWorkspaceTreeLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!workspaceRoot) {
+      setWorkspaceTree([])
+      return
+    }
+    void refreshWorkspaceTree()
+  }, [workspaceRoot, workspaceRevision, chapters.length, ideas.length])
+
+  useEffect(() => {
+    if (railTab === '文件' && workspaceRoot) void refreshWorkspaceTree()
+  }, [railTab, workspaceRoot])
+
+  async function saveWorkspaceFile({ silent = false } = {}) {
+    const current = activeWorkspaceFileRef.current
+    if (!current || current.loading || current.readOnly) return null
+    if (current.content === current.savedContent) {
+      setActiveWorkspaceFile((prev) => prev && prev.path === current.path ? { ...prev, status: 'saved' } : prev)
+      if (!silent) onNotify('文件已是最新版本')
+      return null
+    }
+    const targetPath = current.path
+    const targetContent = current.content
+    const targetName = current.name
+    setActiveWorkspaceFile((prev) => prev && prev.path === targetPath ? { ...prev, status: 'saving' } : prev)
+    try {
+      await api.writeWorkspaceFile(targetPath, targetContent, { snapshot: true })
+      setActiveWorkspaceFile((prev) => {
+        if (!prev || prev.path !== targetPath) return prev
+        return {
+          ...prev,
+          savedContent: targetContent,
+          status: prev.content === targetContent ? 'saved' : 'dirty',
+        }
+      })
+      void refreshWorkspaceTree()
+      if (!silent) onNotify(`已保存 ${targetName}`)
+      return true
+    } catch (error) {
+      setActiveWorkspaceFile((prev) => prev && prev.path === targetPath ? { ...prev, status: 'error' } : prev)
+      onNotify(error.message || `保存 ${targetName} 失败`)
+      return null
+    }
+  }
+
+  useEffect(() => {
+    if (!activeWorkspaceFile || activeWorkspaceFile.loading || activeWorkspaceFile.readOnly) return undefined
+    if (activeWorkspaceFile.content === activeWorkspaceFile.savedContent) return undefined
+    const targetPath = activeWorkspaceFile.path
+    const timer = window.setTimeout(() => {
+      if (activeWorkspaceFileRef.current?.path === targetPath) {
+        void saveWorkspaceFile({ silent: true })
+      }
+    }, 900)
+    return () => window.clearTimeout(timer)
+  }, [activeWorkspaceFile?.path, activeWorkspaceFile?.content, activeWorkspaceFile?.savedContent, activeWorkspaceFile?.loading, activeWorkspaceFile?.readOnly])
+
+  useEffect(() => {
+    const current = activeWorkspaceFileRef.current
+    if (!workspaceRevision || !current || current.loading) return
+    if (current.content !== current.savedContent) return
+    const targetPath = current.path
+    api.readWorkspaceFile(targetPath)
+      .then(({ file }) => {
+        const diskContent = file?.content ?? ''
+        setActiveWorkspaceFile((prev) => {
+          if (!prev || prev.path !== targetPath || prev.content !== prev.savedContent) return prev
+          if (diskContent === prev.savedContent) return prev
+          return { ...prev, content: diskContent, savedContent: diskContent, status: 'saved' }
+        })
+      })
+      .catch(() => undefined)
+  }, [workspaceRevision])
+
+  useEffect(() => {
+    if (!onRegisterSaveHandler) return undefined
+    if (activeWorkspaceFile) {
+      onRegisterSaveHandler((options) => saveWorkspaceFile(options))
+    } else {
+      onRegisterSaveHandler(null)
+    }
+    return () => onRegisterSaveHandler(null)
+  }, [activeWorkspaceFile?.path, activeWorkspaceFile?.readOnly, onRegisterSaveHandler])
+
   useEffect(() => {
     function handleSaveShortcut(event) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
         event.preventDefault()
-        void onSave()
+        if (activeWorkspaceFileRef.current) void saveWorkspaceFile()
+        else void onSave()
       }
     }
     window.addEventListener('keydown', handleSaveShortcut)
@@ -3289,8 +3762,155 @@ function Editor({ project, projects = [], skills = [], chapters, activeChapter, 
     setMenuOpenId(null)
   }
 
+  function toggleWorkspaceDir(dirPath) {
+    setExpandedDirs((current) => {
+      const next = new Set(current)
+      if (next.has(dirPath)) next.delete(dirPath)
+      else next.add(dirPath)
+      return next
+    })
+  }
+
+  async function openWorkspaceFileNode(node) {
+    if (!node || node.type !== 'file') return
+    const matchedChapter = findChapterForWorkspaceNode(node, chapters)
+    if (matchedChapter) {
+      if (activeWorkspaceFileRef.current && !activeWorkspaceFileRef.current.readOnly && activeWorkspaceFileRef.current.content !== activeWorkspaceFileRef.current.savedContent) {
+        await saveWorkspaceFile({ silent: true })
+      }
+      setActiveWorkspaceFile(null)
+      await selectEditorChapter(matchedChapter)
+      return
+    }
+    if (activeWorkspaceFileRef.current?.path === node.path) {
+      setMobileRailOpen(false)
+      return
+    }
+    if (activeWorkspaceFileRef.current && !activeWorkspaceFileRef.current.readOnly && activeWorkspaceFileRef.current.content !== activeWorkspaceFileRef.current.savedContent) {
+      await saveWorkspaceFile({ silent: true })
+    }
+    setMobileRailOpen(false)
+    const readOnly = isReadOnlyWorkspaceFile(node.path)
+    setActiveWorkspaceFile({
+      path: node.path,
+      name: node.name,
+      content: '',
+      savedContent: '',
+      status: 'saved',
+      loading: true,
+      readOnly,
+    })
+    try {
+      const { file } = await api.readWorkspaceFile(node.path)
+      const text = file?.content ?? ''
+      setActiveWorkspaceFile({
+        path: file?.path || node.path,
+        name: node.name,
+        content: text,
+        savedContent: text,
+        status: 'saved',
+        loading: false,
+        readOnly,
+      })
+    } catch (error) {
+      setActiveWorkspaceFile(null)
+      onNotify(error.message || `读取 ${node.name} 失败`)
+    }
+  }
+
+  async function closeWorkspaceFileTab(event) {
+    event?.stopPropagation?.()
+    if (activeWorkspaceFileRef.current && !activeWorkspaceFileRef.current.readOnly && activeWorkspaceFileRef.current.content !== activeWorkspaceFileRef.current.savedContent) {
+      await saveWorkspaceFile({ silent: true })
+    }
+    setActiveWorkspaceFile(null)
+  }
+
+  function handleWorkspaceFileInput(nextText) {
+    setActiveWorkspaceFile((prev) => {
+      if (!prev || prev.readOnly) return prev
+      return {
+        ...prev,
+        content: nextText,
+        status: nextText === prev.savedContent ? 'saved' : 'dirty',
+      }
+    })
+  }
+
+  function openNewWorkspaceFileModal() {
+    setNewFileFolder('设定')
+    setNewFileName('')
+    setNewFileError('')
+    setNewFileModalOpen(true)
+  }
+
+  async function confirmCreateWorkspaceFile(event) {
+    event.preventDefault()
+    if (newFileSaving) return
+    const normalized = normalizeNewWorkspaceFilePath(newFileFolder, newFileName)
+    if (!normalized.ok) {
+      setNewFileError(normalized.error)
+      return
+    }
+    setNewFileSaving(true)
+    setNewFileError('')
+    try {
+      const initialContent = /\.md$/i.test(normalized.path) ? `# ${normalized.title}\n\n` : ''
+      await api.writeWorkspaceFile(normalized.path, initialContent, { snapshot: false })
+      const parentDir = normalized.path.includes('/') ? normalized.path.split('/').slice(0, -1).join('/') : ''
+      if (parentDir) {
+        setExpandedDirs((current) => {
+          const next = new Set(current)
+          const parts = parentDir.split('/')
+          for (let i = 1; i <= parts.length; i += 1) next.add(parts.slice(0, i).join('/'))
+          return next
+        })
+      }
+      setNewFileModalOpen(false)
+      await refreshWorkspaceTree()
+      await openWorkspaceFileNode({
+        type: 'file',
+        path: normalized.path,
+        name: normalized.path.split('/').pop(),
+      })
+      onNotify(`已创建文件 ${normalized.path}`)
+    } catch (error) {
+      setNewFileError(error.message || '创建文件失败')
+    } finally {
+      setNewFileSaving(false)
+    }
+  }
+
+  async function confirmDiskFileDelete() {
+    if (!diskFileDeleteTarget || diskFileDeleteLoading) return
+    setDiskFileDeleteLoading(true)
+    try {
+      await api.deleteWorkspaceFile(diskFileDeleteTarget.path)
+      if (activeWorkspaceFileRef.current?.path === diskFileDeleteTarget.path) {
+        setActiveWorkspaceFile(null)
+      }
+      onNotify(`已从本地工作区删除 ${diskFileDeleteTarget.name}`)
+      setDiskFileDeleteTarget(null)
+      await refreshWorkspaceTree()
+    } catch (error) {
+      onNotify(error.message || '文件删除失败')
+    } finally {
+      setDiskFileDeleteLoading(false)
+    }
+  }
+
+  function revealWorkspaceNode(node) {
+    if (!workspaceRoot) return
+    const absPath = joinWorkspaceAbsolutePath(workspaceRoot, node?.path || '')
+    void onRevealPath?.(absPath)
+  }
+
   async function selectEditorChapter(chapter) {
     setMobileRailOpen(false)
+    if (activeWorkspaceFileRef.current && !activeWorkspaceFileRef.current.readOnly && activeWorkspaceFileRef.current.content !== activeWorkspaceFileRef.current.savedContent) {
+      await saveWorkspaceFile({ silent: true })
+    }
+    setActiveWorkspaceFile(null)
     setOpenChapterIds((current) => {
       const id = String(chapter.id)
       return current.includes(id) ? current : [...current, id].slice(-5)
@@ -3472,28 +4092,30 @@ function Editor({ project, projects = [], skills = [], chapters, activeChapter, 
   async function copyChapter() {
     try {
       if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable')
-      await navigator.clipboard.writeText(draft)
-      onNotify('本章正文已复制')
+      const textToCopy = activeWorkspaceFile ? activeWorkspaceFile.content : draft
+      await navigator.clipboard.writeText(textToCopy)
+      onNotify(activeWorkspaceFile ? '文件内容已复制' : '本章正文已复制')
     } catch {
       const textarea = textareaRef.current
       if (!textarea) return
       textarea.focus()
       textarea.select()
       document.execCommand('copy')
-      onNotify('本章正文已复制')
+      onNotify(activeWorkspaceFile ? '文件内容已复制' : '本章正文已复制')
     }
   }
 
   function selectAllText() {
     const textarea = textareaRef.current
     if (!textarea) return
-    if (!draft) {
-      onNotify('本章还没有正文')
+    const activeText = activeWorkspaceFile ? activeWorkspaceFile.content : draft
+    if (!activeText) {
+      onNotify(activeWorkspaceFile ? '当前文件还是空的' : '本章还没有正文')
       return
     }
     textarea.focus()
     textarea.select()
-    onNotify('已选中本章全文')
+    onNotify(activeWorkspaceFile ? '已选中全文' : '已选中本章全文')
   }
 
   function autoFormatChapter() {
@@ -3539,7 +4161,7 @@ function Editor({ project, projects = [], skills = [], chapters, activeChapter, 
     const query = searchQuery.trim()
     const textarea = textareaRef.current
     if (!query || !textarea) return
-    const source = draft.toLowerCase()
+    const source = (activeWorkspaceFile ? activeWorkspaceFile.content : draft).toLowerCase()
     const needle = query.toLowerCase()
     let index = direction < 0
       ? source.lastIndexOf(needle, Math.max(0, textarea.selectionStart - 1))
@@ -3841,7 +4463,6 @@ function Editor({ project, projects = [], skills = [], chapters, activeChapter, 
     if (command.name === 'tools') {
       appendLocalCommandResult(message, [
         'read_story_skill　读取 Story Skill 与参考文件',
-        'web_fetch　读取已知 URL 的公开网页（开启网页读取后可用）',
         'list_story_files　浏览 PostgreSQL 作品工作区',
         'read_story_file　读取 PostgreSQL 作品文件',
         'write_story_file　创建或更新作品文件',
@@ -4185,7 +4806,6 @@ function Editor({ project, projects = [], skills = [], chapters, activeChapter, 
       chapterTitle: displayChapter.title,
       mode: requestMode,
       multiAgent: useMultiAgent,
-      webFetch: agentWebFetch,
       sourceText: draft,
       selectionStart,
       selectionEnd,
@@ -4247,7 +4867,6 @@ function Editor({ project, projects = [], skills = [], chapters, activeChapter, 
           selection_end: selectionEnd,
           reviewable_edit: editRequested,
           tool_policy: {
-            externalSearch: agentWebFetch ? 'allow' : 'deny',
             mutateStoryData: requestMode === 'build' ? 'allow' : 'propose',
             deleteStoryData: 'deny',
           },
@@ -4721,8 +5340,21 @@ function Editor({ project, projects = [], skills = [], chapters, activeChapter, 
     }
   }
 
-  const readMinutes = Math.max(1, Math.round(wordCount / 400))
-  const saveBusy = draftStatus === 'saving'
+  const activeDocText = activeWorkspaceFile ? activeWorkspaceFile.content : draft
+  const activeWordCount = activeWorkspaceFile ? activeDocText.replace(/\s/g, '').length : wordCount
+  const readMinutes = Math.max(1, Math.round(activeWordCount / 400))
+  const activeDocStatus = activeWorkspaceFile ? activeWorkspaceFile.status : draftStatus
+  const activeDocLoading = activeWorkspaceFile ? activeWorkspaceFile.loading : draftLoading
+  const activeDocStatusText = activeWorkspaceFile?.readOnly
+    ? '只读元信息'
+    : ({
+      saved: '已自动保存',
+      dirty: '有未保存更改',
+      saving: '正在自动保存',
+      error: '保存失败，点击重试',
+    }[activeDocStatus] || '已自动保存')
+  const saveBusy = activeDocStatus === 'saving'
+  const workspaceFileCount = useMemo(() => countTreeFiles(workspaceTree), [workspaceTree])
   const matchedIdeas = ideas.filter((idea) => idea.projectId === project?.id || !idea.projectId)
   const projectForeshadows = foreshadows.filter((item) => item.projectId === project?.id)
   const storyFilePath = (idea) => (idea.tags || []).find((tag) => String(tag).startsWith('文件:'))?.slice(3) || ''
@@ -4758,7 +5390,7 @@ function Editor({ project, projects = [], skills = [], chapters, activeChapter, 
         : railTab === '设定'
           ? `设定 · ${termIdeas.length}`
           : railTab === '文件'
-            ? `作品文件 · ${storyFileIdeas.length}`
+            ? `本地文件 · ${workspaceFileCount}`
           : railTab === '伏笔'
             ? `伏笔 · ${projectForeshadows.length}`
             : railTab === '记忆'
@@ -4864,7 +5496,7 @@ function Editor({ project, projects = [], skills = [], chapters, activeChapter, 
     .filter((file) => !suggestionQuery || `${file.name} ${file.kind} ${file.description}`.toLowerCase().includes(suggestionQuery))
     .slice(0, 40)
   const anchorIdeas = matchedIdeas.filter((idea) => idea.pinned || /剧情|冲突|场景|线索|锚点/.test(`${idea.label}${idea.title}${(idea.tags || []).join('')}`)).slice(0, 4)
-  const searchCount = searchQuery.trim() ? (draft.toLowerCase().match(new RegExp(searchQuery.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi')) || []).length : 0
+  const searchCount = searchQuery.trim() ? (activeDocText.toLowerCase().match(new RegExp(searchQuery.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi')) || []).length : 0
   const splitBefore = draft.slice(0, splitPosition).trim()
   const splitAfter = draft.slice(splitPosition).trim()
   const editorTabs = openChapterIds.map((id) => chapters.find((chapter) => String(chapter.id) === String(id))).filter(Boolean)
@@ -4913,31 +5545,71 @@ function Editor({ project, projects = [], skills = [], chapters, activeChapter, 
 
   return <>
     <div className={`page editor-page ${readingMode ? 'reading-mode' : ''} ${assistantOpen ? '' : 'assistant-hidden'}`}>
-      <div className="editor-document-tabs" aria-label="已打开章节">
-        {editorTabs.map((chapter) => {
-          const current = String(chapter.id) === String(displayChapter.id)
-          return <div className={`editor-document-tab ${current ? 'active' : ''}`} key={chapter.id}>
-            <button type="button" className="editor-document-tab-main" onClick={() => selectEditorChapter(chapter)} disabled={draftLoading && !current}>
-              <FileText size={13} />
-              <span>{chapter.title}</span>
-            </button>
-            <button type="button" className="editor-tab-close" aria-label={`关闭 ${chapter.title}`} title="关闭标签" onClick={(event) => closeEditorTab(event, chapter)}><X size={12} /></button>
-          </div>
-        })}
-        <button type="button" className="editor-new-tab" aria-label="新建章节" title="新建章节" onClick={onNewChapter}><Plus size={16} /></button>
-      </div>
+      <div className="editor-document-tabs" aria-label="已打开文档">
+        <button type="button" className="mobile-chapter-button icon-button" aria-label="打开章节目录" title="打开章节目录" onClick={() => setMobileRailOpen(true)}><PanelLeft size={16} /></button>
+        <div className="editor-tabs-strip">
+          {editorTabs.map((chapter) => {
+            const current = !activeWorkspaceFile && String(chapter.id) === String(displayChapter.id)
+            return <div className={`editor-document-tab ${current ? 'active' : ''}`} key={chapter.id}>
+              <button type="button" className="editor-document-tab-main" onClick={() => selectEditorChapter(chapter)} disabled={draftLoading && !current}>
+                <FileText size={13} />
+                <span>{chapter.title}</span>
+              </button>
+              <button type="button" className="editor-tab-close" aria-label={`关闭 ${chapter.title}`} title="关闭标签" onClick={(event) => closeEditorTab(event, chapter)}><X size={12} /></button>
+            </div>
+          })}
+          {activeWorkspaceFile && (
+            <div className="editor-document-tab active workspace-file-tab" key={`file:${activeWorkspaceFile.path}`}>
+              <button type="button" className="editor-document-tab-main" title={activeWorkspaceFile.path}>
+                <FileCode2 size={13} />
+                <span>{activeWorkspaceFile.name}</span>
+                {activeWorkspaceFile.status === 'dirty' && <i className="tab-dirty-dot" aria-label="未保存" />}
+              </button>
+              <button type="button" className="editor-tab-close" aria-label={`关闭 ${activeWorkspaceFile.name}`} title="返回章节" onClick={closeWorkspaceFileTab}><X size={12} /></button>
+            </div>
+          )}
+          <button type="button" className="editor-new-tab" aria-label="新建章节" title="新建章节" onClick={onNewChapter}><Plus size={15} /></button>
+        </div>
 
-      <div className="editor-topline">
-        <button type="button" className="mobile-chapter-button icon-button" aria-label="打开章节目录" title="打开章节目录" onClick={() => setMobileRailOpen(true)}><PanelLeft size={17} /></button>
-        <div className="editor-document-context"><span>{project?.title}</span><ChevronRight size={13} /><strong>{displayChapter.title}</strong></div>
-        {lastAiRestore && String(lastAiRestore.chapterId) === String(displayChapter.id) && <button className="ai-restore-button" onClick={() => { commitDraftChange(lastAiRestore.content); onAiRestored?.(); onNotify('已恢复应用 AI 修改前的正文') }}><Undo2 size={14} />恢复 AI 修改前正文</button>}
-        <button className="editor-status" onClick={() => draftStatus === 'error' && onSave()} title={draftStatus === 'error' ? '点击重试保存' : statusText}>
-          <span className={draftStatus === 'saved' ? 'saved-dot' : 'unsaved-dot'} />{draftLoading ? '正在载入章节' : statusText}
-        </button>
-        <div className="editor-actions">
-          <button className="icon-button" aria-label="导出本章" title="导出本章" onClick={exportChapter}><Download size={17} /></button>
-          <button className="icon-button" aria-label="导出全书" title="导出全书" disabled={exportingBook || draftLoading} onClick={exportProject}>{exportingBook ? <LoaderCircle size={17} className="spin" /> : <BookOpen size={17} />}</button>
-          <button className="dark-button save-button" disabled={draftLoading || saveBusy} onClick={() => onSave()}>{saveBusy ? <LoaderCircle size={16} className="spin" /> : <Check size={16} />}{saveBusy ? '保存中' : '保存'}</button>
+        <div className="editor-tabs-actions">
+          {!activeWorkspaceFile && lastAiRestore && String(lastAiRestore.chapterId) === String(displayChapter.id) && (
+            <button className="ai-restore-button" onClick={() => { commitDraftChange(lastAiRestore.content); onAiRestored?.(); onNotify('已恢复应用 AI 修改前的正文') }}><Undo2 size={13} />恢复 AI 修改前</button>
+          )}
+          <button
+            className="editor-status"
+            onClick={() => activeDocStatus === 'error' && (activeWorkspaceFile ? saveWorkspaceFile() : onSave())}
+            title={activeDocStatus === 'error' ? '点击重试保存' : activeDocStatusText}
+          >
+            <span className={activeDocStatus === 'saved' ? 'saved-dot' : 'unsaved-dot'} />
+            {activeDocLoading ? '载入中' : activeDocStatusText}
+          </button>
+          <div className="editor-actions">
+            {!activeWorkspaceFile && <>
+              <button className="icon-button" aria-label="导出本章" title="导出本章" onClick={exportChapter}><Download size={16} /></button>
+              <button className="icon-button" aria-label="导出全书" title="导出全书" disabled={exportingBook || draftLoading} onClick={exportProject}>{exportingBook ? <LoaderCircle size={16} className="spin" /> : <BookOpen size={16} />}</button>
+            </>}
+            <button
+              className="dark-button save-button"
+              disabled={activeDocLoading || saveBusy || Boolean(activeWorkspaceFile?.readOnly)}
+              onClick={() => activeWorkspaceFile ? void saveWorkspaceFile() : void onSave()}
+              title={`保存 (${formatShortcut('s')})`}
+            >
+              {saveBusy ? <LoaderCircle size={14} className="spin" /> : <Check size={14} />}
+              {saveBusy ? '保存中' : '保存'}
+            </button>
+            {!assistantOpen && (
+              <button
+                type="button"
+                className="editor-ai-reopen-btn"
+                aria-label={`展开${ASSISTANT_NAME}`}
+                title={`展开${ASSISTANT_NAME} AI 助手`}
+                onClick={() => setAssistantOpen(true)}
+              >
+                <Bot size={15} />
+                <span>{ASSISTANT_NAME}</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -4951,18 +5623,41 @@ function Editor({ project, projects = [], skills = [], chapters, activeChapter, 
           <div className="rail-tabs" role="tablist" aria-label="作品资料">
             {[
               { label: '目录', icon: List },
+              { label: '文件', icon: FolderOpen },
               { label: '大纲', icon: BookMarked },
               { label: '人物', icon: UsersRound },
               { label: '设定', icon: Tags },
-              { label: '文件', icon: FolderOpen },
-              { label: '记忆', icon: BrainCircuit },
               { label: '伏笔', icon: Pin },
+              { label: '记忆', icon: BrainCircuit },
             ].map(({ label, icon: Icon }) => <button key={label} role="tab" aria-selected={railTab === label} className={railTab === label ? 'active' : ''} onClick={() => setRailTab(label)}><Icon size={13} /><span>{label}</span></button>)}
           </div>
-          <div className="rail-header"><strong>{railTitle}</strong><div className="rail-header-actions">{railTab === '目录' && <><button className={`icon-button small ${unfinishedOnly ? 'active' : ''}`} aria-label="只看未完成章节" title={unfinishedOnly ? '显示全部章节' : '只看未完成章节'} onClick={() => setUnfinishedOnly((value) => !value)}><CheckSquare2 size={15} /></button><button className="icon-button small" aria-label="切换章节排序" title={chapterOrder === 'asc' ? '当前正序，点击倒序' : '当前倒序，点击正序'} onClick={() => setChapterOrder((order) => order === 'asc' ? 'desc' : 'asc')}><ArrowUpDown size={15} /></button></>}<button className="icon-button small" aria-label={railTab === '目录' ? '新建章节' : railTab === '伏笔' ? '新增伏笔' : railTab === '记忆' ? '整理本章记忆' : '新增资料'} title={railTab === '目录' ? '新建章节' : railTab === '伏笔' ? '新增伏笔' : railTab === '记忆' ? '整理本章记忆' : '新增资料'} onClick={() => railTab === '目录' ? onNewChapter() : railTab === '伏笔' ? openForeshadowEditor() : railTab === '记忆' ? extractMemories() : setIdeaPickerOpen(true)}>{railTab === '记忆' && memoryLoading ? <LoaderCircle size={16} className="spin" /> : <Plus size={16} />}</button><button type="button" className="icon-button small mobile-rail-close" aria-label="关闭章节目录" onClick={() => setMobileRailOpen(false)}><X size={16} /></button></div></div>
+          <div className="rail-header">
+            <strong>{railTitle}</strong>
+            <div className="rail-header-actions">
+              {railTab === '目录' && <>
+                <button className={`icon-button small ${unfinishedOnly ? 'active' : ''}`} aria-label="只看未完成章节" title={unfinishedOnly ? '显示全部章节' : '只看未完成章节'} onClick={() => setUnfinishedOnly((value) => !value)}><CheckSquare2 size={15} /></button>
+                <button className="icon-button small" aria-label="切换章节排序" title={chapterOrder === 'asc' ? '当前正序，点击倒序' : '当前倒序，点击正序'} onClick={() => setChapterOrder((order) => order === 'asc' ? 'desc' : 'asc')}><ArrowUpDown size={15} /></button>
+              </>}
+              {railTab === '文件' && <>
+                <button type="button" className="icon-button small" aria-label="刷新工作区目录" title="刷新本地目录" disabled={workspaceTreeLoading} onClick={() => void refreshWorkspaceTree({ notifyOnError: true })}><RefreshCw size={14} className={workspaceTreeLoading ? 'spin' : ''} /></button>
+                {isDesktopShell() && workspaceRoot && (
+                  <button type="button" className="icon-button small" aria-label="在文件管理器中打开" title="在文件管理器中打开工作区" onClick={() => void onRevealPath?.(workspaceRoot)}><FolderTree size={14} /></button>
+                )}
+              </>}
+              <button
+                className="icon-button small"
+                aria-label={railTab === '目录' ? '新建章节' : railTab === '文件' ? '新建本地文件' : railTab === '伏笔' ? '新增伏笔' : railTab === '记忆' ? '整理本章记忆' : '新增资料'}
+                title={railTab === '目录' ? '新建章节' : railTab === '文件' ? '新建本地文件' : railTab === '伏笔' ? '新增伏笔' : railTab === '记忆' ? '整理本章记忆' : '新增资料'}
+                onClick={() => railTab === '目录' ? onNewChapter() : railTab === '文件' ? openNewWorkspaceFileModal() : railTab === '伏笔' ? openForeshadowEditor() : railTab === '记忆' ? extractMemories() : setIdeaPickerOpen(true)}
+              >
+                {railTab === '记忆' && memoryLoading ? <LoaderCircle size={15} className="spin" /> : railTab === '文件' ? <FilePlus2 size={15} /> : <Plus size={15} />}
+              </button>
+              <button type="button" className="icon-button small mobile-rail-close" aria-label="关闭章节目录" onClick={() => setMobileRailOpen(false)}><X size={16} /></button>
+            </div>
+          </div>
           {railTab === '目录' && <div className="chapter-list">
             {visibleChapters.map((chapter) => {
-              const current = String(chapter.id) === String(displayChapter.id)
+              const current = !activeWorkspaceFile && String(chapter.id) === String(displayChapter.id)
               return <div key={chapter.id} className={`chapter-item-wrap ${current ? 'current' : ''}`}>
                 <button className={`chapter-item ${current ? 'current' : ''}`} onClick={() => selectEditorChapter(chapter)} disabled={draftLoading && !current}>
                   <span className="chapter-number">{String(chapter.id).padStart(2, '0')}</span>
@@ -4974,10 +5669,34 @@ function Editor({ project, projects = [], skills = [], chapters, activeChapter, 
               </div>
             })}
           </div>}
-          {railTab === '大纲' && <div className="rail-outline-list">{outlineEntries.length ? outlineEntries.map((item, index) => <button key={item.id} onClick={() => setMaterialViewing(item)}><span>{String(index + 1).padStart(2, '0')}</span><strong>{item.title}</strong><small>{item.label || '大纲'}</small></button>) : <div className="rail-empty-block"><BookMarked size={22} /><p>还没有已落库的大纲</p><small>让 Agent 生成大纲并确认写入后会显示在这里。</small></div>}</div>}
+          {railTab === '文件' && (
+            <div className="rail-file-list ws-tree-container">
+              {workspaceTreeLoading && !workspaceTree.length ? (
+                <div className="rail-empty-block"><LoaderCircle size={20} className="spin" /><p>正在读取本地目录…</p></div>
+              ) : workspaceTree.length ? (
+                <WorkspaceFileTree
+                  nodes={workspaceTree}
+                  expandedDirs={expandedDirs}
+                  activeFilePath={activeWorkspaceFile?.path || ''}
+                  activeChapterId={displayChapter.id}
+                  workspaceRoot={workspaceRoot}
+                  onToggleDir={toggleWorkspaceDir}
+                  onOpenFile={openWorkspaceFileNode}
+                  onRevealNode={revealWorkspaceNode}
+                  onDeleteFile={(node) => setDiskFileDeleteTarget(node)}
+                />
+              ) : (
+                <div className="rail-empty-block">
+                  <FolderOpen size={22} />
+                  <p>工作区暂无文本文件</p>
+                  <button type="button" onClick={openNewWorkspaceFileModal}>新建第一个文件</button>
+                </div>
+              )}
+            </div>
+          )}
+          {railTab === '大纲' && <div className="rail-outline-list">{outlineEntries.length ? outlineEntries.map((item, index) => <button key={item.id} onClick={() => setMaterialViewing(item)}><span>{String(index + 1).padStart(2, '0')}</span><strong>{item.title}</strong><small>{item.label || '大纲'}</small></button>) : <div className="rail-empty-block"><BookMarked size={22} /><p>还没有已落库的大纲</p><small>让 Agent 生成大纲并确认写入，或在「文件」栏创建大纲文档。</small></div>}</div>}
           {railTab === '人物' && <div className="rail-entity-list">{characterIdeas.length ? characterIdeas.map((idea) => <button key={idea.id} onClick={() => setMaterialViewing(idea)}><span className="entity-dot coral" /><span><strong>{idea.title}</strong><small>{idea.body.slice(0, 42)}</small></span></button>) : <div className="rail-empty-block"><UsersRound size={22} /><p>还没有人物卡</p><button onClick={() => setIdeaPickerOpen(true)}>从素材库添加</button></div>}</div>}
           {railTab === '设定' && <div className="rail-entity-list">{termIdeas.length ? termIdeas.map((idea) => <button key={idea.id} onClick={() => setMaterialViewing(idea)}><span className="entity-dot teal" /><span><strong>{idea.title}</strong><small>{idea.body.slice(0, 42)}</small></span></button>) : <div className="rail-empty-block"><Tags size={22} /><p>还没有作品设定</p><button onClick={() => setIdeaPickerOpen(true)}>从素材库添加</button></div>}</div>}
-          {railTab === '文件' && <div className="rail-file-list">{storyFileIdeas.length ? storyFileIdeas.map((idea) => <div className="rail-file-item" key={idea.id}><button type="button" className="rail-file-open" onClick={() => setMaterialViewing(idea)}><FileText size={14} /><span><strong>{idea.title}</strong><small>{storyFilePath(idea)}</small></span><ChevronRight size={12} /></button><button type="button" className="rail-file-delete" aria-label={`删除文件 ${idea.title}`} title="删除文件" onClick={() => setFileDeleteTarget(idea)}><Trash2 size={13} /></button></div>) : <div className="rail-empty-block"><FolderOpen size={22} /><p>还没有作品文件</p><small>让 Agent 创建设定、大纲或资料文件后会显示在这里。</small></div>}</div>}
           {railTab === '记忆' && <div className="rail-memory-list">{storyMemories.filter((item) => item.status !== 'archived').length ? storyMemories.filter((item) => item.status !== 'archived').map((memory) => <button key={memory.id} className="rail-memory-item" onClick={() => setMemoryEditing(memory)}><span className={`memory-type-dot ${memory.type}`} /><span><strong>{memory.title}</strong><small>{memory.characterName ? `${memory.characterName} · ` : ''}{memory.content.slice(0, 46)}</small></span><em>{memory.importance || 3}</em></button>) : <div className="rail-empty-block"><BrainCircuit size={22} /><p>还没有确认的作品记忆</p><button onClick={() => void extractMemories()} disabled={memoryLoading}>{memoryLoading ? '整理中…' : '整理本章记忆'}</button></div>}</div>}
           {railTab === '伏笔' && <div className="rail-foreshadow-list">{projectForeshadows.length ? projectForeshadows.map((item) => <button key={item.id} className="rail-foreshadow-item" onClick={() => openForeshadowEditor(item)}><span className={`foreshadow-status-dot ${item.status}`} /><span className="rail-foreshadow-copy"><strong>{item.title}</strong><small>{item.category || '未分类'} · {item.status === 'resolved' ? '已回收' : item.status === 'planted' ? '已埋入' : item.status === 'abandoned' ? '已放弃' : '计划中'}</small></span><span className="foreshadow-importance" title={`重要性 ${item.importance || 3}`}>{item.importance || 3}</span></button>) : <div className="rail-empty-block"><Pin size={22} /><p>还没有登记伏笔</p><button onClick={() => openForeshadowEditor()}>新增第一个伏笔</button></div>}</div>}
         </aside>
@@ -4986,15 +5705,17 @@ function Editor({ project, projects = [], skills = [], chapters, activeChapter, 
 
         <section className="writing-canvas">
           <div className="writing-toolbar">
-            <div className="toolbar-group">
-              <button className="toolbar-button" aria-label="撤销" title="撤销" onClick={undoDraft} disabled={!historyRef.current.past.length}><Undo2 size={15} /></button>
-              <button className="toolbar-button" aria-label="重做" title="重做" onClick={redoDraft} disabled={!historyRef.current.future.length}><Redo2 size={15} /></button>
-              <button className="toolbar-button" aria-label="历史记录" title="历史记录" onClick={() => setHistoryOpen(true)}><History size={15} /></button>
-            </div>
-            <span className="toolbar-divider" />
+            {!activeWorkspaceFile && <>
+              <div className="toolbar-group">
+                <button className="toolbar-button" aria-label="撤销" title={`撤销 (${formatShortcut('z')})`} onClick={undoDraft} disabled={!historyRef.current.past.length}><Undo2 size={15} /></button>
+                <button className="toolbar-button" aria-label="重做" title={`重做 (${formatShortcut('z', { shift: true })})`} onClick={redoDraft} disabled={!historyRef.current.future.length}><Redo2 size={15} /></button>
+                <button className="toolbar-button" aria-label="历史记录" title="历史记录" onClick={() => setHistoryOpen(true)}><History size={15} /></button>
+              </div>
+              <span className="toolbar-divider" />
+            </>}
             <div className="toolbar-group">
               <div className="editor-style-anchor">
-                <button className={`toolbar-button ${styleMenuOpen || editorFontSize !== 16 || editorLineHeight !== 2.05 ? 'active' : ''}`} aria-label="正文样式" aria-expanded={styleMenuOpen} title="调整正文字号与行距" onClick={() => setStyleMenuOpen((open) => !open)}><Type size={16} /></button>
+                <button className={`toolbar-button ${styleMenuOpen || editorFontSize !== 16 || editorLineHeight !== 2.05 ? 'active' : ''}`} aria-label="正文样式" aria-expanded={styleMenuOpen} title="调整正文字号与行距" onClick={() => { setMoreToolsOpen(false); setStyleMenuOpen((open) => !open) }}><Type size={16} /></button>
                 {styleMenuOpen && <div className="editor-style-menu" role="dialog" aria-label="正文样式设置">
                   <div className="editor-style-menu-heading"><strong>正文样式</strong><button type="button" aria-label="关闭正文样式" onClick={() => setStyleMenuOpen(false)}><X size={13} /></button></div>
                   <p className="editor-style-note">仅调整编辑区显示，不写入正文。</p>
@@ -5002,46 +5723,107 @@ function Editor({ project, projects = [], skills = [], chapters, activeChapter, 
                   <div className="editor-style-options">{EDITOR_FONT_SIZES.map((option) => <button type="button" key={option.value} className={editorFontSize === option.value ? 'active' : ''} onClick={() => { onPreferencesChange({ fontSize: option.value }); onNotify(`正文字号已切换为${option.label}`) }}>{option.label}</button>)}</div>
                   <span>行距</span>
                   <div className="editor-style-options">{EDITOR_LINE_HEIGHTS.map((option) => <button type="button" key={option.value} className={editorLineHeight === option.value ? 'active' : ''} onClick={() => { onPreferencesChange({ lineHeight: option.value }); onNotify(`正文行距已切换为${option.label}`) }}>{option.label}</button>)}</div>
-                  {/\*\*[^*\n]+\*\*|_[^_\n]+_/.test(draft) && <button type="button" className="editor-clean-markers" onClick={cleanInlineMarkdownMarkers}><Wand2 size={13} />清理正文中的 ** / _ 标记</button>}
+                  {!activeWorkspaceFile && /\*\*[^*\n]+\*\*|_[^_\n]+_/.test(draft) && <button type="button" className="editor-clean-markers" onClick={cleanInlineMarkdownMarkers}><Wand2 size={13} />清理正文中的 ** / _ 标记</button>}
                 </div>}
               </div>
-              <button className={`toolbar-button ${editorBold ? 'active' : ''}`} aria-pressed={editorBold} aria-label="加粗显示" title="整篇加粗显示，不修改正文（Ctrl+B）" onClick={toggleEditorBold}><strong>B</strong></button>
-              <button className={`toolbar-button ${editorItalic ? 'active' : ''}`} aria-pressed={editorItalic} aria-label="斜体显示" title="整篇斜体显示，不修改正文（Ctrl+I）" onClick={toggleEditorItalic}><Italic size={16} /></button>
+              <button className={`toolbar-button ${editorBold ? 'active' : ''}`} aria-pressed={editorBold} aria-label="加粗显示" title="整篇加粗显示，不修改正文" onClick={toggleEditorBold}><strong>B</strong></button>
+              <button className={`toolbar-button ${editorItalic ? 'active' : ''}`} aria-pressed={editorItalic} aria-label="斜体显示" title="整篇斜体显示，不修改正文" onClick={toggleEditorItalic}><Italic size={16} /></button>
             </div>
             <span className="toolbar-divider" />
             <div className="toolbar-group">
-              <button className="toolbar-button" aria-label="复制全文" title="复制全文" onClick={copyChapter}><Copy size={15} /></button>
-              <button className="toolbar-button" aria-label="全选" title="全选 (Ctrl+A)" onClick={selectAllText}><CheckSquare2 size={15} /></button>
-              <button className={`toolbar-button ${searchOpen ? 'active' : ''}`} aria-label="搜索正文" title="搜索正文" onClick={() => setSearchOpen((open) => !open)}><SearchCode size={15} /></button>
-              <button className="toolbar-button" aria-label="快捷插入" title="快捷插入素材" onClick={() => setIdeaPickerOpen(true)}><Zap size={15} /></button>
-            </div>
-            <span className="toolbar-divider" />
-            <div className="toolbar-group">
-              <button className="toolbar-button" aria-label="高频词分析" title="高频词分析" onClick={() => frequentWords.length ? setFrequencyOpen(true) : onNotify('当前正文还没有可分析的重复词')}><Highlighter size={15} /></button>
-              <button className="toolbar-button" aria-label="自动排版" title="自动排版" onClick={autoFormatChapter}><AlignLeft size={15} /></button>
-              <button className="toolbar-button" aria-label="按光标拆章" title="按光标拆章（本地操作）" onClick={openSplitDialog}><Split size={15} /></button>
-              <button className={`toolbar-button ${speaking ? 'active speaking' : ''}`} aria-label={speaking ? '停止朗读' : '朗读本章'} title={speaking ? '停止朗读' : '朗读本章'} onClick={readChapterAloud}><Volume2 size={15} /></button>
+              <button className={`toolbar-button ${searchOpen ? 'active' : ''}`} aria-label="搜索正文" title="搜索文档内容" onClick={() => setSearchOpen((open) => !open)}><SearchCode size={15} /></button>
+              {!activeWorkspaceFile && <button className="toolbar-button" aria-label="快捷插入" title="快捷插入素材" onClick={() => setIdeaPickerOpen(true)}><Zap size={15} /></button>}
+              <div className="editor-more-anchor" ref={moreToolsRef}>
+                <button
+                  type="button"
+                  className={`toolbar-button ${moreToolsOpen || speaking ? 'active' : ''} ${speaking ? 'speaking' : ''}`}
+                  aria-label="更多编辑工具"
+                  aria-expanded={moreToolsOpen}
+                  title="更多编辑工具"
+                  onClick={() => { setStyleMenuOpen(false); setMoreToolsOpen((open) => !open) }}
+                >
+                  <MoreHorizontal size={16} />
+                </button>
+                {moreToolsOpen && (
+                  <div className="editor-more-menu" role="menu" aria-label="更多编辑工具">
+                    <button type="button" role="menuitem" onClick={() => { setMoreToolsOpen(false); void copyChapter() }}><Copy size={14} /><span>复制全文</span></button>
+                    <button type="button" role="menuitem" onClick={() => { setMoreToolsOpen(false); selectAllText() }}><CheckSquare2 size={14} /><span>全选正文</span><small>{formatShortcut('a')}</small></button>
+                    {!activeWorkspaceFile && <>
+                      <span className="editor-more-divider" />
+                      <button type="button" role="menuitem" onClick={() => { setMoreToolsOpen(false); autoFormatChapter() }}><AlignLeft size={14} /><span>自动排版</span></button>
+                      <button type="button" role="menuitem" onClick={() => { setMoreToolsOpen(false); frequentWords.length ? setFrequencyOpen(true) : onNotify('当前正文还没有可分析的重复词') }}><Highlighter size={14} /><span>高频词分析</span></button>
+                      <button type="button" role="menuitem" onClick={() => { setMoreToolsOpen(false); openSplitDialog() }}><Split size={14} /><span>按光标拆章</span></button>
+                      <button type="button" role="menuitem" className={speaking ? 'active' : ''} onClick={() => { setMoreToolsOpen(false); readChapterAloud() }}><Volume2 size={14} /><span>{speaking ? '停止朗读' : '朗读本章'}</span></button>
+                      <span className="editor-more-divider" />
+                      <button type="button" role="menuitem" className="danger" onClick={() => { setMoreToolsOpen(false); setClearOpen(true) }}><Trash2 size={14} /><span>清空本章正文</span></button>
+                    </>}
+                  </div>
+                )}
+              </div>
             </div>
             <span className="toolbar-spacer" />
+            {!activeWorkspaceFile && (
+              <div className="skill-review-controls">
+                <select className="skill-platform-select" aria-label="审稿平台" value={reviewPlatform} onChange={(event) => onPlatformChange(event.target.value)}><option>通用网文</option><option>番茄</option><option>起点</option><option>知乎盐言</option></select>
+                <button className="skill-deslop-button" disabled={deslopLoading || draftLoading} onClick={onDeslop} title="对当前正文去 AI 味">{deslopLoading ? <LoaderCircle size={14} className="spin" /> : <Zap size={14} />}<span>{deslopLoading ? '去味中' : '去 AI 味'}</span></button>
+                <button className="skill-review-button" disabled={reviewLoading || draftLoading} onClick={() => onReview(displayChapter.title)} title="对当前章节执行 Skill 审稿">{reviewLoading ? <LoaderCircle size={14} className="spin" /> : <BrainCircuit size={14} />}<span>{reviewLoading ? '审稿中' : '审稿'}</span></button>
+              </div>
+            )}
             <div className="toolbar-group toolbar-group-end">
               <button className={`toolbar-button ${readingMode ? 'active' : ''}`} aria-label={readingMode ? '退出阅读模式' : '阅读模式'} title={readingMode ? '退出阅读模式' : '阅读模式'} onClick={() => setReadingMode((mode) => !mode)}>{readingMode ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</button>
-              <button className="toolbar-button danger-toolbar" aria-label="清空本章" title="清空本章" onClick={() => setClearOpen(true)}><Trash2 size={15} /></button>
-            </div>
-            <div className="skill-review-controls">
-              <select className="skill-platform-select" aria-label="审稿平台" value={reviewPlatform} onChange={(event) => onPlatformChange(event.target.value)}><option>通用网文</option><option>番茄</option><option>起点</option><option>知乎盐言</option></select>
-              <button className="skill-deslop-button" disabled={deslopLoading || draftLoading} onClick={onDeslop} title="对当前正文去 AI 味">{deslopLoading ? <LoaderCircle size={15} className="spin" /> : <Zap size={15} />}<span>{deslopLoading ? '去味中' : '去 AI 味'}</span></button>
-              <button className="skill-review-button" disabled={reviewLoading || draftLoading} onClick={() => onReview(displayChapter.title)}>{reviewLoading ? <LoaderCircle size={15} className="spin" /> : <BrainCircuit size={15} />}<span>{reviewLoading ? '审稿中' : 'Skill 审稿'}</span></button>
             </div>
           </div>
-          {searchOpen && <div className="editor-searchbar"><Search size={14} /><input autoFocus value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); jumpToSearch(event.shiftKey ? -1 : 1) } }} placeholder="搜索本章正文…" aria-label="搜索本章正文" /><span>{searchCount ? `${searchCount} 处` : searchQuery ? '未找到' : '输入关键词'}</span><button className="icon-button small" aria-label="上一个搜索结果" title="上一个" onClick={() => jumpToSearch(-1)}><ChevronLeft size={15} /></button><button className="icon-button small" aria-label="下一个搜索结果" title="下一个" onClick={() => jumpToSearch(1)}><ChevronRight size={15} /></button><button className="icon-button small" aria-label="关闭搜索" title="关闭搜索" onClick={() => { setSearchOpen(false); setSearchQuery('') }}><X size={14} /></button></div>}
+          {searchOpen && <div className="editor-searchbar"><Search size={14} /><input autoFocus value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); jumpToSearch(event.shiftKey ? -1 : 1) } }} placeholder={activeWorkspaceFile ? '搜索当前文件…' : '搜索本章正文…'} aria-label="搜索文档内容" /><span>{searchCount ? `${searchCount} 处` : searchQuery ? '未找到' : '输入关键词'}</span><button className="icon-button small" aria-label="上一个搜索结果" title="上一个" onClick={() => jumpToSearch(-1)}><ChevronLeft size={15} /></button><button className="icon-button small" aria-label="下一个搜索结果" title="下一个" onClick={() => jumpToSearch(1)}><ChevronRight size={15} /></button><button className="icon-button small" aria-label="关闭搜索" title="关闭搜索" onClick={() => { setSearchOpen(false); setSearchQuery('') }}><X size={14} /></button></div>}
           <div className="writing-body">
-            {draftLoading && <div className="writing-loading"><LoaderCircle size={19} className="spin" /><span>正在载入章节正文</span></div>}
-            <header className="manuscript-heading">
-              <span>{project?.title} · 第 {displayChapter.id} 章</span>
-              <h1>{displayChapter.title}</h1>
-            </header>
-            <textarea ref={textareaRef} value={draft} onChange={(event) => handleDraftInput(event.target.value)} onKeyDown={handleEditorKeyDown} disabled={draftLoading} spellCheck="false" aria-label="章节正文" placeholder="开始写下这一章的正文…" style={{ fontSize: `${editorFontSize}px`, lineHeight: editorLineHeight, fontWeight: editorBold ? 700 : 400, fontStyle: editorItalic ? 'italic' : 'normal' }} />
-            <div className="writing-footer"><span><FileText size={14} />{wordCount.toLocaleString()} 字</span><span><Clock3 size={14} />预计阅读 {readMinutes} 分钟</span><span className="footer-hint">Ctrl / ⌘ + S 保存 · Z 撤销</span></div>
+            {activeDocLoading && <div className="writing-loading"><LoaderCircle size={19} className="spin" /><span>{activeWorkspaceFile ? '正在读取本地文件' : '正在载入章节正文'}</span></div>}
+            {activeWorkspaceFile ? (
+              <>
+                <header className="manuscript-heading workspace-file-heading">
+                  <div className="workspace-file-heading-meta">
+                    <span className="workspace-file-path">{activeWorkspaceFile.path}</span>
+                    <span className={`workspace-file-pill ${activeWorkspaceFile.readOnly ? 'readonly' : ''}`}>
+                      {activeWorkspaceFile.readOnly ? '只读配置' : '本地文件'}
+                    </span>
+                    <div className="workspace-file-heading-actions">
+                      {activeWorkspaceFile.readOnly && onEditProject && (
+                        <button type="button" className="workspace-file-inline-btn" onClick={onEditProject}>编辑作品信息</button>
+                      )}
+                      {isDesktopShell() && workspaceRoot && (
+                        <button type="button" className="workspace-file-inline-btn" onClick={() => revealWorkspaceNode({ path: activeWorkspaceFile.path })}>在文件管理器中定位</button>
+                      )}
+                      <button type="button" className="workspace-file-inline-btn" onClick={closeWorkspaceFileTab}>返回章节</button>
+                    </div>
+                  </div>
+                  <h1>{activeWorkspaceFile.name.replace(/\.md$/i, '')}</h1>
+                </header>
+                <textarea
+                  ref={textareaRef}
+                  className={activeWorkspaceFile.readOnly ? 'workspace-file-readonly' : ''}
+                  value={activeWorkspaceFile.content}
+                  readOnly={activeWorkspaceFile.readOnly}
+                  disabled={activeWorkspaceFile.loading}
+                  onChange={(event) => handleWorkspaceFileInput(event.target.value)}
+                  spellCheck="false"
+                  aria-label={activeWorkspaceFile.path}
+                  placeholder={activeWorkspaceFile.readOnly ? '' : '直接编辑本地 Markdown / 文本文件，改动将自动保存到磁盘…'}
+                  style={{ fontSize: `${editorFontSize}px`, lineHeight: editorLineHeight, fontWeight: editorBold ? 700 : 400, fontStyle: editorItalic ? 'italic' : 'normal' }}
+                />
+                <div className="writing-footer">
+                  <span><FileCode2 size={14} />{activeWordCount.toLocaleString()} 字</span>
+                  <span><Clock3 size={14} />预计阅读 {readMinutes} 分钟</span>
+                  <span className="footer-hint">{activeWorkspaceFile.readOnly ? 'yemu.json 为只读元信息' : `${formatShortcut('s')} 保存到本地磁盘`}</span>
+                </div>
+              </>
+            ) : (
+              <>
+                <header className="manuscript-heading">
+                  <span>第 {displayChapter.id} 章</span>
+                  <h1>{displayChapter.title}</h1>
+                </header>
+                <textarea ref={textareaRef} value={draft} onChange={(event) => handleDraftInput(event.target.value)} onKeyDown={handleEditorKeyDown} disabled={draftLoading} spellCheck="false" aria-label="章节正文" placeholder="开始写下这一章的正文…" style={{ fontSize: `${editorFontSize}px`, lineHeight: editorLineHeight, fontWeight: editorBold ? 700 : 400, fontStyle: editorItalic ? 'italic' : 'normal' }} />
+                <div className="writing-footer"><span><FileText size={14} />{wordCount.toLocaleString()} 字</span><span><Clock3 size={14} />预计阅读 {readMinutes} 分钟</span><span className="footer-hint">{formatShortcut('s')} 保存 · {formatShortcut('z')} 撤销</span></div>
+              </>
+            )}
           </div>
         </section>
 
@@ -5052,9 +5834,23 @@ function Editor({ project, projects = [], skills = [], chapters, activeChapter, 
             <div className="assistant-panel-heading agent-panel-heading tui-agent-header">
               <div className="assistant-title tui-agent-title">
                 <span className="tui-agent-sigil" aria-hidden="true">◆</span>
-                <span className="tui-agent-title-copy"><strong>{ASSISTANT_NAME}</strong><small>YEMU AGENT · CHAT</small></span>
+                <span className="tui-agent-title-copy">
+                  <strong>{ASSISTANT_NAME}</strong>
+                  <span className="agent-header-chapter" title={`${project?.title} / ${displayChapter.title}`}>{displayChapter.title}</span>
+                </span>
+                {!agentHasApiKey ? (
+                  <button type="button" className="agent-header-status unconfigured" onClick={onOpenSettings} title="点击前往配置模型 API Key">
+                    <AlertCircle size={12} />
+                    <span>未配置模型</span>
+                  </button>
+                ) : (
+                  <span className={`agent-header-status ${assistantRunning ? 'running' : assistantAwaitingInput ? 'waiting' : 'ready'}`}>
+                    <i aria-hidden="true" />
+                    {assistantRunning ? '执行中' : assistantAwaitingInput ? '待选择' : '就绪'}
+                  </span>
+                )}
               </div>
-              <div><button className={`icon-button small ${assistantHistoryOpen ? 'active' : ''}`} aria-label="会话历史" title="会话历史" onClick={openAssistantHistoryView}><History size={15} /></button><button className="icon-button small" disabled={assistantLoading} aria-label="新建会话" title="新建会话" onClick={clearAssistant}><Plus size={15} /></button><button className="icon-button small" aria-label={`收起${ASSISTANT_NAME}`} title={`收起${ASSISTANT_NAME}`} onClick={() => setAssistantOpen(false)}><PanelRight size={15} /></button></div>
+              <div className="agent-header-actions"><button className={`icon-button small ${assistantHistoryOpen ? 'active' : ''}`} aria-label="会话历史" title="会话历史" onClick={openAssistantHistoryView}><History size={15} /></button><button className="icon-button small" disabled={assistantLoading} aria-label="新建会话" title="新建会话" onClick={clearAssistant}><Plus size={15} /></button><button className="icon-button small" aria-label={`收起${ASSISTANT_NAME}`} title={`收起${ASSISTANT_NAME}`} onClick={() => setAssistantOpen(false)}><PanelRight size={15} /></button></div>
             </div>
             {assistantHistoryOpen ? <AgentThreadHistory
               threads={assistantHistory}
@@ -5068,22 +5864,14 @@ function Editor({ project, projects = [], skills = [], chapters, activeChapter, 
               onFavorite={(thread, isFavorited) => updateHistoricalThread(thread, { isFavorited })}
               onArchive={archiveHistoricalThread}
             /> : <>
-            <div className="agent-session-strip tui-agent-session">
-              <div className="tui-agent-location" title={`${project?.title} / ${displayChapter.title}`}>
-                <span>~/story</span>
-                <strong>{displayChapter.title}</strong>
+            {(assistantRunning || assistantAwaitingInput) && (
+              <div className="agent-goal-line" title={latestUserMessage}>
+                <Target size={12} />
+                <span>当前任务</span>
+                <strong>{latestUserMessage.length > 44 ? `${latestUserMessage.slice(0, 44)}…` : latestUserMessage}</strong>
+                <em className={`${assistantRunning ? 'running' : ''}${assistantAwaitingInput ? ' waiting' : ''}`}>{goalStatusLabel}</em>
               </div>
-              <span className={`tui-agent-state ${assistantRunning ? 'running' : assistantAwaitingInput ? 'waiting' : ''}`}>
-                <i aria-hidden="true" />
-                {assistantRunning ? 'RUNNING' : assistantAwaitingInput ? 'INPUT' : 'READY'}
-              </span>
-            </div>
-            <div className="agent-goal-line" title={latestUserMessage}>
-              <Target size={12} />
-              <span>当前目标</span>
-              <strong>{latestUserMessage.length > 44 ? `${latestUserMessage.slice(0, 44)}…` : latestUserMessage}</strong>
-              <em className={`${assistantRunning ? 'running' : ''}${assistantAwaitingInput ? ' waiting' : ''}`}>{goalStatusLabel}</em>
-            </div>
+            )}
             {assistantThread?.compactedTurnCount > 0 && <div className="agent-compaction-note" title={assistantThread.contextSummary || '较早对话已压缩为滚动摘要，并会继续参与后续写作'}>
               <BrainCircuit size={12} />
               <span>已压缩 {assistantThread.compactedTurnCount} 轮上下文 · 摘要持续参与写作</span>
@@ -5091,9 +5879,19 @@ function Editor({ project, projects = [], skills = [], chapters, activeChapter, 
             <div className={`agent-conversation ${assistantMessages.length ? 'collab-native' : ''}`} ref={assistantStreamRef}>
               {assistantLoading && <div className="agent-empty"><LoaderCircle size={20} className="spin" /><strong>正在恢复会话</strong><p>读取本章的 Agent Turn 与任务状态。</p></div>}
               {!assistantLoading && assistantMessages.length === 0 && <div className="agent-empty tui-agent-empty">
-                <div className="tui-agent-wordmark" aria-hidden="true"><span>YE</span><span>MU</span></div>
-                <div className="tui-agent-empty-heading"><span>❯</span><strong>和 {ASSISTANT_NAME} 一起写</strong></div>
-                <p>当前作品、章节正文与选区已经挂载。输入自然语言，或从一个命令开始。</p>
+                <div className="agent-welcome-emblem" aria-hidden="true"><span>叙</span></div>
+                <div className="tui-agent-empty-heading"><strong>和 {ASSISTANT_NAME} 一起写</strong></div>
+                <p>当前作品、章节正文与选区已自动挂载。用自然语言描述需求，或直接选用下方指令。</p>
+                {!agentHasApiKey && (
+                  <button type="button" className="agent-setup-banner" onClick={onOpenSettings}>
+                    <AlertCircle size={15} />
+                    <span>
+                      <strong>尚未配置模型 API Key</strong>
+                      <small>前往设置填写任意兼容模型 Key，即可启用续写、审稿与文件整理</small>
+                    </span>
+                    <ChevronRight size={14} />
+                  </button>
+                )}
                 <div className="agent-starters">
                   <button onClick={(event) => submitAssistant(event, '/write 加强冲突，结尾留下新的悬念')}><code>/write</code><span>续写本章并加强冲突</span><kbd>↵</kbd></button>
                   <button onClick={(event) => submitAssistant(event, '/review 重点检查人物动机和节奏')}><code>/review</code><span>检查人物动机与节奏</span><kbd>↵</kbd></button>
@@ -5124,13 +5922,12 @@ function Editor({ project, projects = [], skills = [], chapters, activeChapter, 
               /></div>}
             </div>
             <div className="agent-composer-wrap">
-              <div className="agent-context-line"><span><FileText size={12} />{displayChapter.title}</span>{assistantContextStatus?.missingChapterIds?.length > 0 && <span className="agent-context-warning" title={`有 ${assistantContextStatus.missingChapterIds.length} 个前置章节尚未生成确认摘要，Agent 会使用大纲与章末片段作为回退上下文`}><ShieldAlert size={11} />{assistantContextStatus.missingChapterIds.length} 章缺摘要</span>}<small>{wordCount.toLocaleString()} 字{textareaRef.current?.selectionEnd > textareaRef.current?.selectionStart ? ' · 已关联选区' : ''}</small></div>
+              <div className="agent-context-line"><span><FileText size={12} />{displayChapter.title}</span>{assistantContextStatus?.missingChapterIds?.length > 0 && <span className="agent-context-warning" title={`有 ${assistantContextStatus.missingChapterIds.length} 个前置章节尚未生成确认摘要，Agent 会使用大纲与章末片段作为回退上下文`}><ShieldAlert size={11} />{assistantContextStatus.missingChapterIds.length} 章缺摘要</span>}<small>{wordCount.toLocaleString()} 字{!activeWorkspaceFile && textareaRef.current?.selectionEnd > textareaRef.current?.selectionStart ? ' · 已关联选区' : ''}</small></div>
               {assistantAwaitingInput && <div className="agent-composer-blocked"><CircleHelp size={13} /><span>当前任务正在等待选择，请先回答上方问题</span></div>}
               <form className={`assistant-form agent-composer ${assistantAwaitingInput ? 'waiting-input' : ''}`} onSubmit={submitAssistant}>
                 <input ref={assistantFileInputRef} className="agent-file-input" type="file" multiple accept=".txt,.md,.markdown,.json,.csv,.yaml,.yml,.xml,.html,.css,.js,.jsx,.ts,.tsx,.py,.java,.go,.rs,text/*,application/json" onChange={handleExternalFiles} />
                 {assistantAttachments.length > 0 && <div className="agent-attachment-list" aria-label="已添加的上下文文件">{assistantAttachments.map((file) => <span className="agent-attachment-chip" key={file.key}><FileText size={11} /><span>{file.name}</span><button type="button" aria-label={`移除 ${file.name}`} onClick={() => removeAssistantAttachment(file.key)}><X size={10} /></button></span>)}</div>}
                 <div className="tui-composer-input">
-                  <span aria-hidden="true">❯</span>
                   <textarea
                     ref={assistantInputRef}
                     value={assistantInput}
@@ -5174,9 +5971,17 @@ function Editor({ project, projects = [], skills = [], chapters, activeChapter, 
                 </div>}
                 <div className="agent-composer-footer">
                   <div className="agent-composer-controls" ref={agentControlsRef}>
-                    <button type="button" className={`agent-control-trigger model ${agentPickerOpen === 'model' ? 'open' : ''}`} aria-haspopup="listbox" aria-expanded={agentPickerOpen === 'model'} disabled={agentSettingSaving} onClick={() => toggleAgentPicker('model')} title="选择模型">
-                      <AgentModelGlyph model={agentModel} />
-                      <span>{agentModel || (agentModelsLoading ? '读取中…' : '默认模型')}</span>
+                    <button
+                      type="button"
+                      className={`agent-control-trigger model ${agentPickerOpen === 'model' ? 'open' : ''} ${!agentHasApiKey ? 'unconfigured' : ''}`}
+                      aria-haspopup={agentHasApiKey ? 'listbox' : undefined}
+                      aria-expanded={agentPickerOpen === 'model'}
+                      disabled={agentSettingSaving}
+                      onClick={() => !agentHasApiKey ? onOpenSettings?.() : toggleAgentPicker('model')}
+                      title={!agentHasApiKey ? '尚未配置模型 API Key，点击前往设置' : '选择模型'}
+                    >
+                      {!agentHasApiKey ? <AlertCircle size={13} /> : <AgentModelGlyph model={agentModel} />}
+                      <span>{!agentHasApiKey ? '未配置模型' : (agentModel || (agentModelsLoading ? '读取中…' : '默认模型'))}</span>
                     </button>
                     <button type="button" className={`agent-control-trigger reasoning ${agentPickerOpen === 'reasoning' ? 'open' : ''}`} aria-haspopup="listbox" aria-expanded={agentPickerOpen === 'reasoning'} disabled={agentSettingSaving} onClick={() => toggleAgentPicker('reasoning')} title="选择思考强度">
                       <span>{reasoningOptionLabel(agentReasoningEffort)}</span>
@@ -5220,7 +6025,7 @@ function Editor({ project, projects = [], skills = [], chapters, activeChapter, 
                   </svg>
                   <span>{agentContextPercent}% ctx</span>
                 </button>
-                <span className="tui-status-model" title={agentModel || '默认模型'}>{agentModel || 'default'} · {reasoningOptionLabel(agentReasoningEffort)}</span>
+                <span className="tui-status-model" title={!agentHasApiKey ? '未配置模型' : (agentModel || '默认模型')}>{!agentHasApiKey ? '未配置' : (agentModel || 'default')} · {reasoningOptionLabel(agentReasoningEffort)}</span>
               </div>
             </div>
             </>}
@@ -5232,7 +6037,9 @@ function Editor({ project, projects = [], skills = [], chapters, activeChapter, 
     {clearOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setClearOpen(false)}><div className="modal" role="dialog" aria-modal="true"><div className="modal-heading"><div><span className="section-overline">章节操作</span><h2>清空本章正文？</h2></div><button className="icon-button" aria-label="关闭" onClick={() => setClearOpen(false)}><X size={18} /></button></div><p className="confirm-text">正文会先进入撤销栈，确认后仍可点击撤销恢复。</p><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setClearOpen(false)}>取消</button><button type="button" className="dark-button danger-button" onClick={() => { commitDraftChange(''); setClearOpen(false); onNotify('本章正文已清空') }}>清空正文</button></div></div></div>}
     {renameTarget && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setRenameTarget(null)}><div className="modal" role="dialog" aria-modal="true"><div className="modal-heading"><div><span className="section-overline">章节操作</span><h2>重命名章节</h2></div><button className="icon-button" aria-label="关闭" onClick={() => setRenameTarget(null)}><X size={18} /></button></div><form onSubmit={confirmRename}><label>章节标题<input autoFocus value={renameValue} onChange={(event) => setRenameValue(event.target.value)} maxLength={100} /></label><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setRenameTarget(null)}>取消</button><button type="submit" className="dark-button">保存</button></div></form></div></div>}
     {deleteTarget && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setDeleteTarget(null)}><div className="modal" role="dialog" aria-modal="true"><div className="modal-heading"><div><span className="section-overline">删除章节</span><h2>确认删除</h2></div><button className="icon-button" aria-label="关闭" onClick={() => setDeleteTarget(null)}><X size={18} /></button></div><p className="confirm-text">确定删除《{deleteTarget.title}》吗？此操作不可撤销。</p><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setDeleteTarget(null)}>取消</button><button type="button" className="dark-button danger-button" onClick={confirmDelete}>删除</button></div></div></div>}
-    {fileDeleteTarget && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && !fileDeleteLoading && setFileDeleteTarget(null)}><div className="modal" role="dialog" aria-modal="true" aria-labelledby="delete-story-file-title"><div className="modal-heading"><div><span className="section-overline">删除作品文件</span><h2 id="delete-story-file-title">确认删除</h2></div><button className="icon-button" aria-label="关闭" disabled={fileDeleteLoading} onClick={() => setFileDeleteTarget(null)}><X size={18} /></button></div><p className="confirm-text">即将删除《{fileDeleteTarget.title}》（{storyFilePath(fileDeleteTarget)}）。删除后它会同时从 PostgreSQL 和 Agent 工作区中移除，此操作不可恢复。</p><div className="modal-actions"><button type="button" className="secondary-button" disabled={fileDeleteLoading} onClick={() => setFileDeleteTarget(null)}>取消</button><button type="button" className="dark-button danger-button" disabled={fileDeleteLoading} onClick={confirmFileDelete}>{fileDeleteLoading ? <LoaderCircle size={16} className="spin" /> : <Trash2 size={16} />}{fileDeleteLoading ? '删除中' : '永久删除'}</button></div></div></div>}
+    {fileDeleteTarget && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && !fileDeleteLoading && setFileDeleteTarget(null)}><div className="modal" role="dialog" aria-modal="true" aria-labelledby="delete-story-file-title"><div className="modal-heading"><div><span className="section-overline">删除作品资料</span><h2 id="delete-story-file-title">确认删除</h2></div><button className="icon-button" aria-label="关闭" disabled={fileDeleteLoading} onClick={() => setFileDeleteTarget(null)}><X size={18} /></button></div><p className="confirm-text">即将删除《{fileDeleteTarget.title}》（{storyFilePath(fileDeleteTarget)}）。删除后它将从本地工作区中移除，此操作不可恢复。</p><div className="modal-actions"><button type="button" className="secondary-button" disabled={fileDeleteLoading} onClick={() => setFileDeleteTarget(null)}>取消</button><button type="button" className="dark-button danger-button" disabled={fileDeleteLoading} onClick={confirmFileDelete}>{fileDeleteLoading ? <LoaderCircle size={16} className="spin" /> : <Trash2 size={16} />}{fileDeleteLoading ? '删除中' : '永久删除'}</button></div></div></div>}
+    {newFileModalOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && !newFileSaving && setNewFileModalOpen(false)}><div className="modal" role="dialog" aria-modal="true" aria-labelledby="new-workspace-file-title"><div className="modal-heading"><div><span className="section-overline">本地工作区</span><h2 id="new-workspace-file-title">新建本地文件</h2></div><button className="icon-button" aria-label="关闭" disabled={newFileSaving} onClick={() => setNewFileModalOpen(false)}><X size={18} /></button></div><form onSubmit={confirmCreateWorkspaceFile}><label>所在目录<select value={newFileFolder} onChange={(event) => setNewFileFolder(event.target.value)} disabled={newFileSaving}>{WORKSPACE_FILE_FOLDERS.map((item) => <option key={item.value || 'root'} value={item.value}>{item.label}</option>)}</select></label><label>文件名（未写扩展名将自动补全 .md）<input autoFocus value={newFileName} onChange={(event) => { setNewFileName(event.target.value); setNewFileError('') }} placeholder="例如：世界观设定 或 林晚" maxLength={120} disabled={newFileSaving} /></label>{newFileError && <p className="workspace-error">{newFileError}</p>}<div className="modal-actions"><button type="button" className="secondary-button" disabled={newFileSaving} onClick={() => setNewFileModalOpen(false)}>取消</button><button type="submit" className="dark-button" disabled={newFileSaving || !newFileName.trim()}>{newFileSaving ? <LoaderCircle size={15} className="spin" /> : <FilePlus2 size={15} />}{newFileSaving ? '创建中' : '创建并打开'}</button></div></form></div></div>}
+    {diskFileDeleteTarget && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && !diskFileDeleteLoading && setDiskFileDeleteTarget(null)}><div className="modal" role="dialog" aria-modal="true" aria-labelledby="delete-disk-file-title"><div className="modal-heading"><div><span className="section-overline">删除本地文件</span><h2 id="delete-disk-file-title">确认删除</h2></div><button className="icon-button" aria-label="关闭" disabled={diskFileDeleteLoading} onClick={() => setDiskFileDeleteTarget(null)}><X size={18} /></button></div><p className="confirm-text">即将从本地工作区磁盘永久删除 <code>{diskFileDeleteTarget.path}</code>，此操作不可恢复。</p><div className="modal-actions"><button type="button" className="secondary-button" disabled={diskFileDeleteLoading} onClick={() => setDiskFileDeleteTarget(null)}>取消</button><button type="button" className="dark-button danger-button" disabled={diskFileDeleteLoading} onClick={confirmDiskFileDelete}>{diskFileDeleteLoading ? <LoaderCircle size={15} className="spin" /> : <Trash2 size={15} />}{diskFileDeleteLoading ? '删除中' : '永久删除'}</button></div></div></div>}
     {historyOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setHistoryOpen(false)}><div className="modal history-modal" role="dialog" aria-modal="true"><div className="modal-heading"><div><span className="section-overline">编辑器</span><h2>历史记录</h2></div><button className="icon-button" aria-label="关闭历史记录" onClick={() => setHistoryOpen(false)}><X size={18} /></button></div><p className="modal-subtitle">选择一个快照恢复到正文，当前内容会保留在重做栈中。</p><div className="history-list">{historyLoading ? <div className="history-empty"><LoaderCircle size={22} className="spin" /><p>正在读取历史快照</p></div> : historyRef.current.past.length ? historyRef.current.past.slice().reverse().map((snapshot, index) => { const version = historyRef.current.past.length - index; const preview = snapshot.replace(/\s+/g, ' ').trim(); return <button type="button" className="history-item" key={`${version}-${index}`} onClick={() => restoreHistory(snapshot)}><span className="history-item-version">版本 {version}</span><span className="history-item-copy"><strong>{formatNumber(snapshot.replace(/\s/g, '').length)} 字</strong><small>{preview || '（空正文）'}</small></span><ChevronRight size={16} /></button> }) : <div className="history-empty"><History size={22} /><p>还没有可恢复的编辑快照</p><small>继续输入一会儿，历史记录会自动生成。</small></div>}</div><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setHistoryOpen(false)}>关闭</button></div></div></div>}
     {frequencyOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setFrequencyOpen(false)}><div className="modal frequency-modal" role="dialog" aria-modal="true"><div className="modal-heading"><div><span className="section-overline">正文分析</span><h2>高频词</h2></div><button className="icon-button" aria-label="关闭高频词" onClick={() => setFrequencyOpen(false)}><X size={18} /></button></div><p className="modal-subtitle">统计当前章节中重复出现的词语，点击词语可回到正文定位第一次出现的位置。</p><div className="frequency-cloud">{frequentWords.map(([word, count]) => <button type="button" className="frequency-chip" key={word} onClick={() => locateFrequentWord(word)}><strong>{word}</strong><small>{count} 次</small></button>)}</div><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setFrequencyOpen(false)}>关闭</button></div></div></div>}
     {splitOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && !splitLoading && setSplitOpen(false)}><div className="modal split-modal" role="dialog" aria-modal="true"><div className="modal-heading"><div><span className="section-overline">本地章节操作</span><h2>按光标拆章</h2></div><button className="icon-button" aria-label="关闭拆分章节" disabled={splitLoading} onClick={() => setSplitOpen(false)}><X size={18} /></button></div><p className="modal-subtitle">以当前光标位置为分界，在本地拆分正文并保存为新章节；此操作不调用 AI。</p><form onSubmit={confirmSplit}><label>新章节标题<input autoFocus value={splitTitle} onChange={(event) => setSplitTitle(event.target.value)} maxLength={100} placeholder="例如：潮声之后" /></label><div className="split-preview"><div><span>当前章节保留</span><strong>{formatNumber(splitBefore.length)} 字</strong><p>{splitBefore.slice(-90) || '拆分位置之前暂无正文'}</p></div><ChevronRight size={17} /><div><span>新章节内容</span><strong>{formatNumber(splitAfter.length)} 字</strong><p>{splitAfter.slice(0, 90) || '拆分位置之后暂无正文'}</p></div></div><div className="modal-actions"><button type="button" className="secondary-button" disabled={splitLoading} onClick={() => setSplitOpen(false)}>取消</button><button type="submit" className="dark-button" disabled={splitLoading || !splitTitle.trim()}>{splitLoading ? <LoaderCircle size={16} className="spin" /> : <Split size={16} />}{splitLoading ? '拆分中' : '确认拆分'}</button></div></form></div></div>}

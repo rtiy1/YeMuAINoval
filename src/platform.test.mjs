@@ -4,13 +4,20 @@ import assert from 'node:assert/strict'
 import {
   DEFAULT_EDITOR_PREFERENCES,
   EDITOR_PREFERENCES_KEY,
+  formatShortcut,
   getApiBase,
+  isDesktopShell,
+  isMacPlatform,
   mergeEditorPreferences,
   normalizeApiBase,
   normalizeEditorPreferences,
+  pickWorkspaceFolder,
   readEditorPreferences,
   resolveEditorTheme,
+  revealWorkspaceInFileManager,
   sendAgentNotification,
+  setDesktopWindowTitle,
+  subscribeDesktopEvents,
   writeEditorPreferences,
 } from './platform.mjs'
 
@@ -124,4 +131,32 @@ test('system theme follows media preference while explicit modes stay fixed', ()
   assert.equal(resolveEditorTheme('system', false), 'light')
   assert.equal(resolveEditorTheme('dark', false), 'dark')
   assert.equal(resolveEditorTheme('light', true), 'light')
+})
+
+test('desktop shell helpers degrade cleanly outside Tauri', async () => {
+  assert.equal(isDesktopShell(), false)
+  assert.equal(await pickWorkspaceFolder(), null)
+  assert.equal(await revealWorkspaceInFileManager('/tmp/book'), false)
+  const unsubscribe = subscribeDesktopEvents({ onMenuAction: () => {} })
+  assert.equal(typeof unsubscribe, 'function')
+  unsubscribe()
+
+  const originalDocument = globalThis.document
+  globalThis.document = { title: '' }
+  try {
+    assert.equal(await setDesktopWindowTitle('雾港来信 — 叙事工坊'), false)
+    assert.equal(globalThis.document.title, '雾港来信 — 叙事工坊')
+  } finally {
+    if (originalDocument === undefined) delete globalThis.document
+    else globalThis.document = originalDocument
+  }
+})
+
+test('formatShortcut adapts shortcut labels to macOS vs Windows/Linux', () => {
+  assert.equal(isMacPlatform({ platform: 'MacIntel' }), true)
+  assert.equal(isMacPlatform({ platform: 'Win32' }), false)
+  assert.equal(formatShortcut('s', { mac: true }), '⌘S')
+  assert.equal(formatShortcut('n', { shift: true, mac: true }), '⇧⌘N')
+  assert.equal(formatShortcut('s', { mac: false }), 'Ctrl+S')
+  assert.equal(formatShortcut('n', { shift: true, mac: false }), 'Ctrl+Shift+N')
 })
