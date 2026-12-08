@@ -230,6 +230,9 @@ fn main() {
                 WindowEvent::CloseRequested { .. } => {
                     capture_window_state(window, true);
                 }
+                WindowEvent::Destroyed => {
+                    kill_local_server();
+                }
                 WindowEvent::DragDrop(drop_event) => match drop_event {
                     DragDropEvent::Enter { .. } => {
                         let _ = window.app_handle().emit("desktop://drag-state", true);
@@ -279,13 +282,17 @@ fn main() {
         .run(|app, event| {
             if matches!(event, RunEvent::Exit) {
                 flush_cached_window_state(app);
-                if let Ok(mut guard) = SERVER.lock() {
-                    if let Some(proc) = guard.take() {
-                        let _ = proc.child.kill();
-                    }
-                }
+                kill_local_server();
             }
         });
+}
+
+fn kill_local_server() {
+    if let Ok(mut guard) = SERVER.lock() {
+        if let Some(proc) = guard.take() {
+            let _ = proc.child.kill();
+        }
+    }
 }
 
 /// 异步启动本地 Bun 服务并创建主窗口。
@@ -364,6 +371,7 @@ async fn spawn_local_server(app: &tauri::AppHandle) -> Result<String, Box<dyn st
             story_data_file.to_string_lossy().into_owned(),
         )
         .env("DESKTOP_DATA_DIR", data_dir.to_string_lossy().into_owned())
+        .env("STORY_PARENT_PID", std::process::id().to_string())
         .env("NODE_ENV", "production")
         .env("ALLOW_SHARED_MODEL_KEY", "false")
         .current_dir(runtime_dir)

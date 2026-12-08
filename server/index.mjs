@@ -3604,6 +3604,25 @@ server.on('error', (error) => {
   process.exitCode = 1
 })
 
+// 桌面壳传入父进程 PID 时定时检查存活状态：即便主进程异常退出或被安装器强制关闭，
+// 本地 Bun sidecar 也会在数秒内自行退出，避免残留孤儿进程锁住 bun.exe。
+const desktopParentPid = Number(process.env.STORY_PARENT_PID)
+if (Number.isInteger(desktopParentPid) && desktopParentPid > 1 && desktopParentPid !== process.pid) {
+  const parentWatchdog = setInterval(() => {
+    try {
+      process.kill(desktopParentPid, 0)
+    } catch (error) {
+      if (error?.code === 'ESRCH') {
+        clearInterval(parentWatchdog)
+        console.log(`Desktop parent process ${desktopParentPid} exited; shutting down sidecar.`)
+        setTimeout(() => process.exit(0), 500).unref()
+        server.close(() => process.exit(0))
+      }
+    }
+  }, 1500)
+  parentWatchdog.unref()
+}
+
 let shuttingDown = false
 async function shutdown(signal) {
   if (shuttingDown) return

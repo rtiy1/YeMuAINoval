@@ -3030,6 +3030,7 @@ function Editor({ project, projects = [], workspaceRoot = '', workspaceRevision 
   const [assistantAttachmentLoading, setAssistantAttachmentLoading] = useState(false)
   const [openChapterIds, setOpenChapterIds] = useState([])
   const [styleMenuOpen, setStyleMenuOpen] = useState(false)
+  const [moreToolsOpen, setMoreToolsOpen] = useState(false)
   const [editorBold, setEditorBold] = useState(false)
   const [editorItalic, setEditorItalic] = useState(false)
   const [speaking, setSpeaking] = useState(false)
@@ -3076,6 +3077,7 @@ function Editor({ project, projects = [], workspaceRoot = '', workspaceRevision 
   const autoAppliedRunsRef = useRef(new Set())
   const assistantNotificationRef = useRef({ ready: false, seen: new Set() })
   const agentControlsRef = useRef(null)
+  const moreToolsRef = useRef(null)
   const editorLayoutRef = useRef(null)
   const workspaceResizeRef = useRef(null)
   const displayChapter = activeChapter || chapters.at(-1) || { id: 1, title: '第一章', words: '0' }
@@ -3135,6 +3137,22 @@ function Editor({ project, projects = [], workspaceRoot = '', workspaceRevision 
     const id = String(displayChapter.id)
     setOpenChapterIds((current) => current.includes(id) ? current : [...current, id].slice(-5))
   }, [displayChapter.id])
+
+  useEffect(() => {
+    if (!moreToolsOpen) return undefined
+    function closeOnOutside(event) {
+      if (!moreToolsRef.current?.contains(event.target)) setMoreToolsOpen(false)
+    }
+    function closeOnEscape(event) {
+      if (event.key === 'Escape') setMoreToolsOpen(false)
+    }
+    document.addEventListener('mousedown', closeOnOutside)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('mousedown', closeOnOutside)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [moreToolsOpen])
 
   useEffect(() => {
     if (!agentPickerOpen) return undefined
@@ -5685,7 +5703,7 @@ function Editor({ project, projects = [], workspaceRoot = '', workspaceRevision 
             </>}
             <div className="toolbar-group">
               <div className="editor-style-anchor">
-                <button className={`toolbar-button ${styleMenuOpen || editorFontSize !== 16 || editorLineHeight !== 2.05 ? 'active' : ''}`} aria-label="正文样式" aria-expanded={styleMenuOpen} title="调整正文字号与行距" onClick={() => setStyleMenuOpen((open) => !open)}><Type size={16} /></button>
+                <button className={`toolbar-button ${styleMenuOpen || editorFontSize !== 16 || editorLineHeight !== 2.05 ? 'active' : ''}`} aria-label="正文样式" aria-expanded={styleMenuOpen} title="调整正文字号与行距" onClick={() => { setMoreToolsOpen(false); setStyleMenuOpen((open) => !open) }}><Type size={16} /></button>
                 {styleMenuOpen && <div className="editor-style-menu" role="dialog" aria-label="正文样式设置">
                   <div className="editor-style-menu-heading"><strong>正文样式</strong><button type="button" aria-label="关闭正文样式" onClick={() => setStyleMenuOpen(false)}><X size={13} /></button></div>
                   <p className="editor-style-note">仅调整编辑区显示，不写入正文。</p>
@@ -5701,32 +5719,47 @@ function Editor({ project, projects = [], workspaceRoot = '', workspaceRevision 
             </div>
             <span className="toolbar-divider" />
             <div className="toolbar-group">
-              <button className="toolbar-button" aria-label="复制全文" title="复制全文" onClick={copyChapter}><Copy size={15} /></button>
-              <button className="toolbar-button" aria-label="全选" title={`全选 (${formatShortcut('a')})`} onClick={selectAllText}><CheckSquare2 size={15} /></button>
               <button className={`toolbar-button ${searchOpen ? 'active' : ''}`} aria-label="搜索正文" title="搜索文档内容" onClick={() => setSearchOpen((open) => !open)}><SearchCode size={15} /></button>
               {!activeWorkspaceFile && <button className="toolbar-button" aria-label="快捷插入" title="快捷插入素材" onClick={() => setIdeaPickerOpen(true)}><Zap size={15} /></button>}
-            </div>
-            {!activeWorkspaceFile && <>
-              <span className="toolbar-divider" />
-              <div className="toolbar-group">
-                <button className="toolbar-button" aria-label="高频词分析" title="高频词分析" onClick={() => frequentWords.length ? setFrequencyOpen(true) : onNotify('当前正文还没有可分析的重复词')}><Highlighter size={15} /></button>
-                <button className="toolbar-button" aria-label="自动排版" title="自动排版" onClick={autoFormatChapter}><AlignLeft size={15} /></button>
-                <button className="toolbar-button" aria-label="按光标拆章" title="按光标拆章（本地操作）" onClick={openSplitDialog}><Split size={15} /></button>
-                <button className={`toolbar-button ${speaking ? 'active speaking' : ''}`} aria-label={speaking ? '停止朗读' : '朗读本章'} title={speaking ? '停止朗读' : '朗读本章'} onClick={readChapterAloud}><Volume2 size={15} /></button>
+              <div className="editor-more-anchor" ref={moreToolsRef}>
+                <button
+                  type="button"
+                  className={`toolbar-button ${moreToolsOpen || speaking ? 'active' : ''} ${speaking ? 'speaking' : ''}`}
+                  aria-label="更多编辑工具"
+                  aria-expanded={moreToolsOpen}
+                  title="更多编辑工具"
+                  onClick={() => { setStyleMenuOpen(false); setMoreToolsOpen((open) => !open) }}
+                >
+                  <MoreHorizontal size={16} />
+                </button>
+                {moreToolsOpen && (
+                  <div className="editor-more-menu" role="menu" aria-label="更多编辑工具">
+                    <button type="button" role="menuitem" onClick={() => { setMoreToolsOpen(false); void copyChapter() }}><Copy size={14} /><span>复制全文</span></button>
+                    <button type="button" role="menuitem" onClick={() => { setMoreToolsOpen(false); selectAllText() }}><CheckSquare2 size={14} /><span>全选正文</span><small>{formatShortcut('a')}</small></button>
+                    {!activeWorkspaceFile && <>
+                      <span className="editor-more-divider" />
+                      <button type="button" role="menuitem" onClick={() => { setMoreToolsOpen(false); autoFormatChapter() }}><AlignLeft size={14} /><span>自动排版</span></button>
+                      <button type="button" role="menuitem" onClick={() => { setMoreToolsOpen(false); frequentWords.length ? setFrequencyOpen(true) : onNotify('当前正文还没有可分析的重复词') }}><Highlighter size={14} /><span>高频词分析</span></button>
+                      <button type="button" role="menuitem" onClick={() => { setMoreToolsOpen(false); openSplitDialog() }}><Split size={14} /><span>按光标拆章</span></button>
+                      <button type="button" role="menuitem" className={speaking ? 'active' : ''} onClick={() => { setMoreToolsOpen(false); readChapterAloud() }}><Volume2 size={14} /><span>{speaking ? '停止朗读' : '朗读本章'}</span></button>
+                      <span className="editor-more-divider" />
+                      <button type="button" role="menuitem" className="danger" onClick={() => { setMoreToolsOpen(false); setClearOpen(true) }}><Trash2 size={14} /><span>清空本章正文</span></button>
+                    </>}
+                  </div>
+                )}
               </div>
-            </>}
-            <span className="toolbar-spacer" />
-            <div className="toolbar-group toolbar-group-end">
-              <button className={`toolbar-button ${readingMode ? 'active' : ''}`} aria-label={readingMode ? '退出阅读模式' : '阅读模式'} title={readingMode ? '退出阅读模式' : '阅读模式'} onClick={() => setReadingMode((mode) => !mode)}>{readingMode ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</button>
-              {!activeWorkspaceFile && <button className="toolbar-button danger-toolbar" aria-label="清空本章" title="清空本章" onClick={() => setClearOpen(true)}><Trash2 size={15} /></button>}
             </div>
+            <span className="toolbar-spacer" />
             {!activeWorkspaceFile && (
               <div className="skill-review-controls">
                 <select className="skill-platform-select" aria-label="审稿平台" value={reviewPlatform} onChange={(event) => onPlatformChange(event.target.value)}><option>通用网文</option><option>番茄</option><option>起点</option><option>知乎盐言</option></select>
-                <button className="skill-deslop-button" disabled={deslopLoading || draftLoading} onClick={onDeslop} title="对当前正文去 AI 味">{deslopLoading ? <LoaderCircle size={15} className="spin" /> : <Zap size={15} />}<span>{deslopLoading ? '去味中' : '去 AI 味'}</span></button>
-                <button className="skill-review-button" disabled={reviewLoading || draftLoading} onClick={() => onReview(displayChapter.title)}>{reviewLoading ? <LoaderCircle size={15} className="spin" /> : <BrainCircuit size={15} />}<span>{reviewLoading ? '审稿中' : 'Skill 审稿'}</span></button>
+                <button className="skill-deslop-button" disabled={deslopLoading || draftLoading} onClick={onDeslop} title="对当前正文去 AI 味">{deslopLoading ? <LoaderCircle size={14} className="spin" /> : <Zap size={14} />}<span>{deslopLoading ? '去味中' : '去 AI 味'}</span></button>
+                <button className="skill-review-button" disabled={reviewLoading || draftLoading} onClick={() => onReview(displayChapter.title)} title="对当前章节执行 Skill 审稿">{reviewLoading ? <LoaderCircle size={14} className="spin" /> : <BrainCircuit size={14} />}<span>{reviewLoading ? '审稿中' : '审稿'}</span></button>
               </div>
             )}
+            <div className="toolbar-group toolbar-group-end">
+              <button className={`toolbar-button ${readingMode ? 'active' : ''}`} aria-label={readingMode ? '退出阅读模式' : '阅读模式'} title={readingMode ? '退出阅读模式' : '阅读模式'} onClick={() => setReadingMode((mode) => !mode)}>{readingMode ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</button>
+            </div>
           </div>
           {searchOpen && <div className="editor-searchbar"><Search size={14} /><input autoFocus value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); jumpToSearch(event.shiftKey ? -1 : 1) } }} placeholder={activeWorkspaceFile ? '搜索当前文件…' : '搜索本章正文…'} aria-label="搜索文档内容" /><span>{searchCount ? `${searchCount} 处` : searchQuery ? '未找到' : '输入关键词'}</span><button className="icon-button small" aria-label="上一个搜索结果" title="上一个" onClick={() => jumpToSearch(-1)}><ChevronLeft size={15} /></button><button className="icon-button small" aria-label="下一个搜索结果" title="下一个" onClick={() => jumpToSearch(1)}><ChevronRight size={15} /></button><button className="icon-button small" aria-label="关闭搜索" title="关闭搜索" onClick={() => { setSearchOpen(false); setSearchQuery('') }}><X size={14} /></button></div>}
           <div className="writing-body">
