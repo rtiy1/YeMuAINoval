@@ -240,8 +240,53 @@ export async function revealWorkspaceInFileManager(targetPath) {
   }
 }
 
-// 订阅桌面壳发出的原生菜单动作与文件拖拽事件。浏览器环境下为空操作。
-export function subscribeDesktopEvents({ onMenuAction, onDragState, onDropPaths } = {}) {
+// 桌面无边框窗口原生控制（最小化 / 最大化还原 / 关闭 / 查询最大化状态）。
+export async function minimizeDesktopWindow() {
+  if (!isDesktopShell()) return false
+  try {
+    const { getCurrentWindow } = await import('@tauri-apps/api/window')
+    await getCurrentWindow().minimize()
+    return true
+  } catch {
+    return false
+  }
+}
+
+export async function toggleMaximizeDesktopWindow() {
+  if (!isDesktopShell()) return null
+  try {
+    const { getCurrentWindow } = await import('@tauri-apps/api/window')
+    const win = getCurrentWindow()
+    await win.toggleMaximize()
+    return await win.isMaximized()
+  } catch {
+    return null
+  }
+}
+
+export async function closeDesktopWindow() {
+  if (!isDesktopShell()) return false
+  try {
+    const { getCurrentWindow } = await import('@tauri-apps/api/window')
+    await getCurrentWindow().close()
+    return true
+  } catch {
+    return false
+  }
+}
+
+export async function getDesktopWindowMaximized() {
+  if (!isDesktopShell()) return false
+  try {
+    const { getCurrentWindow } = await import('@tauri-apps/api/window')
+    return Boolean(await getCurrentWindow().isMaximized())
+  } catch {
+    return false
+  }
+}
+
+// 订阅桌面壳发出的原生菜单动作、文件拖拽与窗口状态事件。浏览器环境下为空操作。
+export function subscribeDesktopEvents({ onMenuAction, onDragState, onDropPaths, onMaximizedChange } = {}) {
   if (!isDesktopShell()) return () => {}
   let disposed = false
   const unlisteners = []
@@ -268,6 +313,13 @@ export function subscribeDesktopEvents({ onMenuAction, onDragState, onDropPaths 
           if (!disposed && Array.isArray(event?.payload) && event.payload.length) {
             onDropPaths(event.payload.map((item) => String(item)))
           }
+        })
+        if (disposed) un()
+        else unlisteners.push(un)
+      }
+      if (typeof onMaximizedChange === 'function') {
+        const un = await listen('desktop://maximized-changed', (event) => {
+          if (!disposed) onMaximizedChange(Boolean(event?.payload))
         })
         if (disposed) un()
         else unlisteners.push(un)

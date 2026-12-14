@@ -4,11 +4,14 @@ import assert from 'node:assert/strict'
 import {
   DEFAULT_EDITOR_PREFERENCES,
   EDITOR_PREFERENCES_KEY,
+  closeDesktopWindow,
   formatShortcut,
   getApiBase,
+  getDesktopWindowMaximized,
   isDesktopShell,
   isMacPlatform,
   mergeEditorPreferences,
+  minimizeDesktopWindow,
   normalizeApiBase,
   normalizeEditorPreferences,
   pickWorkspaceFolder,
@@ -18,6 +21,7 @@ import {
   sendAgentNotification,
   setDesktopWindowTitle,
   subscribeDesktopEvents,
+  toggleMaximizeDesktopWindow,
   writeEditorPreferences,
 } from './platform.mjs'
 
@@ -137,7 +141,11 @@ test('desktop shell helpers degrade cleanly outside Tauri', async () => {
   assert.equal(isDesktopShell(), false)
   assert.equal(await pickWorkspaceFolder(), null)
   assert.equal(await revealWorkspaceInFileManager('/tmp/book'), false)
-  const unsubscribe = subscribeDesktopEvents({ onMenuAction: () => {} })
+  assert.equal(await minimizeDesktopWindow(), false)
+  assert.equal(await toggleMaximizeDesktopWindow(), null)
+  assert.equal(await closeDesktopWindow(), false)
+  assert.equal(await getDesktopWindowMaximized(), false)
+  const unsubscribe = subscribeDesktopEvents({ onMenuAction: () => {}, onMaximizedChange: () => {} })
   assert.equal(typeof unsubscribe, 'function')
   unsubscribe()
 

@@ -17,6 +17,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+#[cfg(target_os = "macos")]
 use tauri::menu::{Menu, MenuBuilder, MenuItemBuilder, SubmenuBuilder};
 use tauri::{
     DragDropEvent, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent,
@@ -92,6 +93,7 @@ fn save_text_file(path: String, content: String) -> Result<(), String> {
     fs::write(&target, content).map_err(|error| error.to_string())
 }
 
+#[cfg(target_os = "macos")]
 fn build_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let open_workspace = MenuItemBuilder::with_id("open-workspace", "打开工作区…")
         .accelerator("CmdOrCtrl+O")
@@ -181,6 +183,7 @@ fn build_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         .build()
 }
 
+#[cfg(target_os = "macos")]
 fn handle_menu_event(app: &tauri::AppHandle, id: &str) {
     if id == "reload" {
         if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
@@ -204,7 +207,7 @@ fn handle_menu_event(app: &tauri::AppHandle, id: &str) {
 }
 
 fn main() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             // 单实例：重复启动时把已有窗口提到前台。
             if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
@@ -214,17 +217,32 @@ fn main() {
         }))
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_opener::init());
+
+    // macOS 菜单位于系统顶部全局栏，不占用窗口内部空间；
+    // Windows / Linux 采用现代无边框一体标题栏（类 Obsidian / Cursor / VS Code），不挂传统菜单栏。
+    #[cfg(target_os = "macos")]
+    let builder = builder
         .menu(build_menu)
         .on_menu_event(|app, event| {
             handle_menu_event(app, event.id().as_ref());
-        })
+        });
+
+    builder
         .on_window_event(|window, event| {
             if window.label() != WINDOW_LABEL {
                 return;
             }
             match event {
-                WindowEvent::Resized(_) | WindowEvent::Moved(_) => {
+                WindowEvent::Resized(_) => {
+                    capture_window_state(window, false);
+                    if let Ok(maximized) = window.is_maximized() {
+                        let _ = window
+                            .app_handle()
+                            .emit("desktop://maximized-changed", maximized);
+                    }
+                }
+                WindowEvent::Moved(_) => {
                     capture_window_state(window, false);
                 }
                 WindowEvent::CloseRequested { .. } => {
@@ -557,6 +575,18 @@ fn create_main_window(
     let mut builder = WebviewWindowBuilder::new(app, WINDOW_LABEL, WebviewUrl::External(parsed))
         .title("叙事工坊")
         .min_inner_size(MIN_WIDTH, MIN_HEIGHT);
+
+    #[cfg(target_os = "windows")]
+    {
+        // Windows 采用无边框原生阴影窗口，配合前端一体化自定义标题栏呈现现代桌面 App 观感。
+        builder = builder.decorations(false).shadow(true);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        builder = builder
+            .title_bar_style(tauri::TitleBarStyle::Overlay)
+            .hidden_title(true);
+    }
 
     if let Some(state) = saved {
         builder = builder.inner_size(state.width, state.height);

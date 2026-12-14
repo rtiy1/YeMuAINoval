@@ -127,9 +127,13 @@ import {
   DEFAULT_EDITOR_PREFERENCES,
   EDITOR_FONT_SIZES,
   EDITOR_LINE_HEIGHTS,
+  closeDesktopWindow,
   formatShortcut,
+  getDesktopWindowMaximized,
   isDesktopShell,
+  isMacPlatform,
   mergeEditorPreferences,
+  minimizeDesktopWindow,
   pickWorkspaceFolder,
   readEditorPreferences,
   resolveEditorTheme,
@@ -138,6 +142,7 @@ import {
   sendAgentNotification,
   setDesktopWindowTitle,
   subscribeDesktopEvents,
+  toggleMaximizeDesktopWindow,
   writeEditorPreferences,
 } from './platform.mjs'
 import {
@@ -439,6 +444,181 @@ function DesktopDropOverlay() {
   )
 }
 
+function DesktopTitlebar({
+  title = '叙事工坊',
+  workspaceRoot = '',
+  hasWorkspace = false,
+  maximized = false,
+  onOpenWorkspace,
+  onNewWorkspace,
+  onSwitchWorkspace,
+  onRevealWorkspace,
+  onCloseWorkspace,
+  onSaveDraft,
+  onToggleSidebar,
+  onOpenSearch,
+  onOpenSettings,
+  onToggleMaximize,
+}) {
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuRef = useRef(null)
+  const mac = isMacPlatform()
+
+  useEffect(() => {
+    if (!menuOpen) return undefined
+    function handleOutside(event) {
+      if (!menuRef.current?.contains(event.target)) setMenuOpen(false)
+    }
+    function handleEscape(event) {
+      if (event.key === 'Escape') setMenuOpen(false)
+    }
+    document.addEventListener('mousedown', handleOutside)
+    document.addEventListener('keydown', handleEscape)
+    return () => {
+      document.removeEventListener('mousedown', handleOutside)
+      document.removeEventListener('keydown', handleEscape)
+    }
+  }, [menuOpen])
+
+  if (!isDesktopShell()) return null
+
+  return (
+    <header className={`desktop-titlebar ${mac ? 'is-mac' : 'is-win'}`} data-tauri-drag-region="deep">
+      <div className="desktop-titlebar-left">
+        <div className="desktop-app-menu-anchor" ref={menuRef} data-tauri-drag-region="false">
+          <button
+            type="button"
+            className={`desktop-app-menu-trigger ${menuOpen ? 'open' : ''}`}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            title={workspaceRoot || '叙事工坊'}
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            <span className="desktop-titlebar-logo" aria-hidden="true">叙</span>
+            <span className="desktop-titlebar-title">{title || '叙事工坊'}</span>
+            <ChevronDown size={12} className="desktop-titlebar-caret" />
+          </button>
+          {menuOpen && (
+            <div className="desktop-app-menu" role="menu" aria-label="应用菜单">
+              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); void onOpenWorkspace?.() }}>
+                <FolderOpen size={14} /><span>打开工作区…</span><kbd>{formatShortcut('o')}</kbd>
+              </button>
+              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); void onNewWorkspace?.() }}>
+                <BookPlus size={14} /><span>新建作品工作区…</span><kbd>{formatShortcut('n', { shift: true })}</kbd>
+              </button>
+              {hasWorkspace && (
+                <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); void onSwitchWorkspace?.() }}>
+                  <Folder size={14} /><span>切换工作区</span>
+                </button>
+              )}
+              {hasWorkspace && workspaceRoot && (
+                <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); void onRevealWorkspace?.() }}>
+                  <FolderTree size={14} /><span>在文件管理器中打开</span>
+                </button>
+              )}
+              {hasWorkspace && <>
+                <span className="desktop-app-menu-divider" />
+                <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); void onSaveDraft?.() }}>
+                  <Check size={14} /><span>保存当前文稿</span><kbd>{formatShortcut('s')}</kbd>
+                </button>
+                <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onOpenSearch?.() }}>
+                  <Search size={14} /><span>快速搜索</span><kbd>{formatShortcut('k')}</kbd>
+                </button>
+                <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onToggleSidebar?.() }}>
+                  <PanelLeft size={14} /><span>切换左侧导航</span><kbd>{formatShortcut('b')}</kbd>
+                </button>
+                <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onOpenSettings?.() }}>
+                  <Settings2 size={14} /><span>偏好与模型设置</span>
+                </button>
+              </>}
+              <span className="desktop-app-menu-divider" />
+              {hasWorkspace && (
+                <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); void onCloseWorkspace?.() }}>
+                  <X size={14} /><span>关闭当前工作区</span>
+                </button>
+              )}
+              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); window.location.reload() }}>
+                <RefreshCw size={14} /><span>重新加载界面</span><kbd>{formatShortcut('r')}</kbd>
+              </button>
+              {!mac && (
+                <button type="button" role="menuitem" className="danger" onClick={() => { setMenuOpen(false); void closeDesktopWindow() }}>
+                  <LogOut size={14} /><span>退出叙事工坊</span><kbd>Alt+F4</kbd>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="desktop-titlebar-center">
+        {hasWorkspace ? (
+          <button
+            type="button"
+            className="desktop-search-pill"
+            data-tauri-drag-region="false"
+            onClick={onOpenSearch}
+            title={`搜索作品、章节与素材 (${formatShortcut('k')})`}
+          >
+            <Search size={13} />
+            <span>搜索作品、章节与素材…</span>
+            <kbd>{formatShortcut('k')}</kbd>
+          </button>
+        ) : (
+          <span className="desktop-titlebar-brand-hint">叙事工坊 · 本地创作工作台</span>
+        )}
+      </div>
+
+      <div className="desktop-titlebar-right">
+        {!mac && (
+          <div className="desktop-window-controls" data-tauri-drag-region="false">
+            <button
+              type="button"
+              className="desktop-win-btn"
+              aria-label="最小化"
+              title="最小化"
+              onClick={() => void minimizeDesktopWindow()}
+            >
+              <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+                <line x1="1" y1="5" x2="9" y2="5" stroke="currentColor" strokeWidth="1.1" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className="desktop-win-btn"
+              aria-label={maximized ? '向下还原' : '最大化'}
+              title={maximized ? '向下还原' : '最大化'}
+              onClick={() => void onToggleMaximize?.()}
+            >
+              {maximized ? (
+                <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+                  <path d="M3 3V1.5H8.5V7H7" fill="none" stroke="currentColor" strokeWidth="1.05" />
+                  <rect x="1.5" y="3" width="5.5" height="5.5" fill="none" stroke="currentColor" strokeWidth="1.05" />
+                </svg>
+              ) : (
+                <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+                  <rect x="1.5" y="1.5" width="7" height="7" fill="none" stroke="currentColor" strokeWidth="1.05" />
+                </svg>
+              )}
+            </button>
+            <button
+              type="button"
+              className="desktop-win-btn close"
+              aria-label="关闭"
+              title="关闭"
+              onClick={() => void closeDesktopWindow()}
+            >
+              <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+                <line x1="1.5" y1="1.5" x2="8.5" y2="8.5" stroke="currentColor" strokeWidth="1.15" />
+                <line x1="8.5" y1="1.5" x2="1.5" y2="8.5" stroke="currentColor" strokeWidth="1.15" />
+              </svg>
+            </button>
+          </div>
+        )}
+      </div>
+    </header>
+  )
+}
+
 function WorkspacePicker({ recent, error, busy, canCancel = false, isDragging = false, onOpen, onCancel, onRemoveRecent }) {
   const [path, setPath] = useState('')
   const desktop = isDesktopShell()
@@ -592,6 +772,7 @@ function App() {
   const [recentWorkspaces, setRecentWorkspaces] = useState([])
   const [workspaceBusy, setWorkspaceBusy] = useState(false)
   const [desktopDragging, setDesktopDragging] = useState(false)
+  const [windowMaximized, setWindowMaximized] = useState(false)
   const [workspaceRevision, setWorkspaceRevision] = useState(0)
   const desktopDialogOpenRef = useRef(false)
   const desktopHandlersRef = useRef({})
@@ -903,22 +1084,52 @@ function App() {
     function handleKeydown(event) {
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return
       const key = String(event.key || '').toLowerCase()
-      // 桌面壳里 CmdOrCtrl+K / O / B 由原生菜单统一派发，避免重复触发。
-      if (isDesktopShell()) return
-      if (key === 'k') {
+      // macOS 桌面端由系统顶部原生菜单派发快捷键，避免重复触发；
+      // Windows / Linux 无边框桌面壳与浏览器统一在此处理。
+      if (isDesktopShell() && isMacPlatform()) return
+      if (key === 'k' && workspaceInfo) {
         event.preventDefault()
         setSearchOpen((open) => !open)
-      } else if (key === 'b' && workspaceInfo) {
+      } else if (key === 'b' && workspaceInfo && !event.defaultPrevented) {
+        const target = event.target
+        if (target instanceof HTMLElement && target.tagName === 'TEXTAREA') return
         event.preventDefault()
         setSidebarCollapsed((collapsed) => !collapsed)
       } else if (key === 'o' && !event.shiftKey) {
         event.preventDefault()
-        void desktopHandlersRef.current.switchWorkspace?.()
+        if (isDesktopShell()) void desktopHandlersRef.current.pickAndOpen?.({ create: false })
+        else void desktopHandlersRef.current.switchWorkspace?.()
+      } else if (key === 'n' && event.shiftKey && isDesktopShell()) {
+        event.preventDefault()
+        void desktopHandlersRef.current.pickAndOpen?.({ create: true })
+      } else if (key === 'r' && !event.shiftKey && isDesktopShell()) {
+        event.preventDefault()
+        window.location.reload()
       }
     }
     window.addEventListener('keydown', handleKeydown)
     return () => window.removeEventListener('keydown', handleKeydown)
   }, [workspaceInfo])
+
+  useEffect(() => {
+    if (!isDesktopShell()) return undefined
+    let mounted = true
+    void getDesktopWindowMaximized().then((maximized) => {
+      if (mounted) setWindowMaximized(Boolean(maximized))
+    })
+    function handleContextMenu(event) {
+      const target = event.target
+      if (target instanceof HTMLElement && target.closest('textarea, input, [contenteditable="true"]')) return
+      const selected = window.getSelection?.()?.toString?.() || ''
+      if (selected.trim()) return
+      event.preventDefault()
+    }
+    window.addEventListener('contextmenu', handleContextMenu)
+    return () => {
+      mounted = false
+      window.removeEventListener('contextmenu', handleContextMenu)
+    }
+  }, [])
 
   useEffect(() => {
     const title = workspaceInfo
@@ -944,6 +1155,7 @@ function App() {
         const target = paths?.[0]
         if (target) void desktopHandlersRef.current.openWorkspaceFolder?.({ path: target })
       },
+      onMaximizedChange: (maximized) => setWindowMaximized(Boolean(maximized)),
     })
   }, [])
 
@@ -1793,12 +2005,49 @@ function App() {
     hasWorkspace: Boolean(workspaceInfo),
   }
 
+  async function handleToggleDesktopMaximize() {
+    const next = await toggleMaximizeDesktopWindow()
+    if (typeof next === 'boolean') setWindowMaximized(next)
+  }
+
+  const desktopShell = isDesktopShell()
+  const titlebarNode = desktopShell ? (
+    <DesktopTitlebar
+      title={workspaceInfo ? (activeProject?.title || workspaceInfo?.meta?.title || '叙事工坊') : '叙事工坊'}
+      workspaceRoot={workspaceInfo?.root || ''}
+      hasWorkspace={Boolean(workspaceInfo && user && !workspaceLoading && !authLoading)}
+      maximized={windowMaximized}
+      onOpenWorkspace={() => pickAndOpenWorkspace({ create: false })}
+      onNewWorkspace={() => pickAndOpenWorkspace({ create: true })}
+      onSwitchWorkspace={switchWorkspace}
+      onRevealWorkspace={() => revealWorkspace()}
+      onCloseWorkspace={closeWorkspace}
+      onSaveDraft={() => saveActiveEditorOrDraft()}
+      onToggleSidebar={() => setSidebarCollapsed((collapsed) => !collapsed)}
+      onOpenSearch={() => setSearchOpen((open) => !open)}
+      onOpenSettings={() => setSettingsCategory('appearance')}
+      onToggleMaximize={handleToggleDesktopMaximize}
+    />
+  ) : null
+
+  const wrapDesktopFrame = (content) => {
+    if (!desktopShell) return content
+    return (
+      <div className={`desktop-frame is-desktop ${windowMaximized ? 'is-maximized' : ''}`}>
+        {titlebarNode}
+        <div className="desktop-frame-body">{content}</div>
+      </div>
+    )
+  }
+
   if (workspaceLoading || authLoading) {
-    return <div className="auth-loading"><div className="brand-mark"><span>叙</span></div><LoaderCircle size={20} className="spin" /><span>正在恢复创作空间</span></div>
+    return wrapDesktopFrame(
+      <div className="auth-loading"><div className="brand-mark"><span>叙</span></div><LoaderCircle size={20} className="spin" /><span>正在恢复创作空间</span></div>,
+    )
   }
 
   if (!workspaceInfo) {
-    return (
+    return wrapDesktopFrame(
       <WorkspacePicker
         recent={recentWorkspaces}
         error={workspaceError}
@@ -1808,15 +2057,17 @@ function App() {
         onOpen={openWorkspaceFolder}
         onCancel={cancelWorkspaceSwitch}
         onRemoveRecent={removeRecentWorkspace}
-      />
+      />,
     )
   }
 
   if (!user) {
-    return <AuthScreen mode={authMode} error={authError} onModeChange={changeAuthMode} onSubmit={submitAuth} />
+    return wrapDesktopFrame(
+      <AuthScreen mode={authMode} error={authError} onModeChange={changeAuthMode} onSubmit={submitAuth} />,
+    )
   }
 
-  return (
+  return wrapDesktopFrame(
     <div className={`app-shell web-surface ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
       <aside className={`sidebar ${showMobileMenu ? 'is-open' : ''}`}>
         <div className="brand-lockup">
@@ -1919,7 +2170,7 @@ function App() {
       {editProjectTarget && <EditProjectModal project={editProjectTarget} onClose={() => setEditProjectTarget(null)} onSave={(updates) => { editProject(editProjectTarget, updates); setEditProjectTarget(null) }} />}
       {toast && <div className={`toast ${toastKind(toast)}`} role="status" aria-live="polite">{toastKind(toast) === 'loading' ? <LoaderCircle size={16} className="spin" /> : toastKind(toast) === 'error' ? <Info size={16} /> : <Check size={16} />}{toast}</div>}
       {desktopDragging && <DesktopDropOverlay />}
-    </div>
+    </div>,
   )
 }
 

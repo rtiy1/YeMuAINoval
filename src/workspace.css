@@ -746,6 +746,10 @@
 }
 
 /* 6. 中央写作画布、单行防裁切工具栏与「更多工具」菜单 */
+.editor-page .writing-canvas {
+  container-type: inline-size;
+}
+
 .editor-page .writing-toolbar {
   position: relative;
   z-index: 4;
@@ -753,8 +757,8 @@
   height: 42px;
   flex: 0 0 42px;
   flex-wrap: nowrap;
-  gap: 4px;
-  padding: 0 10px;
+  gap: 3px;
+  padding: 0 8px;
   overflow: visible;
 }
 
@@ -762,56 +766,76 @@
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
 }
 
 .editor-page .writing-toolbar .toolbar-button {
-  width: 28px;
-  height: 28px;
-  flex: 0 0 28px;
+  width: 27px;
+  height: 27px;
+  flex: 0 0 27px;
   border-radius: 6px;
 }
 
 .editor-page .writing-toolbar .toolbar-divider {
   flex: 0 0 1px;
-  margin: 0 3px;
+  margin: 0 2px;
 }
 
 .editor-page .writing-toolbar .toolbar-spacer {
-  flex: 1 1 6px;
-  min-width: 4px;
+  flex: 1 1 4px;
+  min-width: 2px;
 }
 
 .editor-page .writing-toolbar .toolbar-group-end {
-  margin-left: 4px;
+  margin-left: 2px;
 }
 
 .editor-page .writing-toolbar .skill-review-controls {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   margin-left: 0;
 }
 
 .editor-page .writing-toolbar .skill-platform-select {
   width: auto;
-  min-width: 78px;
-  height: 28px;
-  padding: 0 8px;
+  min-width: 72px;
+  height: 27px;
+  padding: 0 6px;
   border-radius: 6px;
   font-size: 12px;
 }
 
 .editor-page .writing-toolbar .skill-deslop-button,
 .editor-page .writing-toolbar .skill-review-button {
-  height: 28px;
-  padding: 0 10px;
-  gap: 5px;
+  height: 27px;
+  padding: 0 8px;
+  gap: 4px;
   border-radius: 6px;
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
+}
+
+@container (max-width: 530px) {
+  .editor-page .writing-toolbar .skill-platform-select {
+    display: none;
+  }
+}
+
+@container (max-width: 450px) {
+  .editor-page .writing-toolbar .skill-deslop-button span,
+  .editor-page .writing-toolbar .skill-review-button span {
+    display: none;
+  }
+
+  .editor-page .writing-toolbar .skill-deslop-button,
+  .editor-page .writing-toolbar .skill-review-button {
+    width: 28px;
+    padding: 0;
+    justify-content: center;
+  }
 }
 
 .editor-page .writing-toolbar .skill-review-button {
@@ -1272,9 +1296,17 @@
   line-height: 1.65;
 }
 
+.tui-agent-shell.chat-agent-shell .agent-composer-controls {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .tui-agent-shell.chat-agent-shell .agent-composer-controls .agent-control-trigger {
   height: 28px;
-  padding: 0 9px;
+  padding: 0 8px;
   gap: 5px;
   border-radius: 7px;
   border: 1px solid transparent;
@@ -1282,6 +1314,23 @@
   font-size: 12px;
   font-weight: 500;
   color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.tui-agent-shell.chat-agent-shell .agent-composer-controls .agent-control-trigger.model {
+  min-width: 0;
+  flex: 0 1 auto;
+  max-width: 160px;
+}
+
+.tui-agent-shell.chat-agent-shell .agent-composer-controls .agent-control-trigger.model > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tui-agent-shell.chat-agent-shell .agent-composer-controls .agent-control-trigger.reasoning {
+  flex: 0 0 auto;
 }
 
 .tui-agent-shell.chat-agent-shell .agent-composer-controls .agent-control-trigger:hover:not(:disabled),
@@ -1515,4 +1564,337 @@ html[data-theme='dark'] .ws-tree-file-row.active {
 
 html[data-theme='dark'] .ws-tree-file-row.active .ws-tree-file-open {
   color: var(--brand-strong);
+}
+
+/* ==========================================================================
+   9. 原生桌面 App 无边框一体化标题栏与窗口框架
+   ========================================================================== */
+.desktop-frame.is-desktop {
+  height: 100dvh;
+  min-height: 100dvh;
+  max-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface-app);
+  border: 1px solid var(--line-strong);
+}
+
+.desktop-frame.is-desktop.is-maximized {
+  border-width: 0;
+}
+
+.desktop-frame-body {
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.desktop-frame.is-desktop .app-shell {
+  height: 100%;
+  min-height: 0;
+  max-height: 100%;
+  flex: 1;
+}
+
+.desktop-frame.is-desktop .workspace-picker,
+.desktop-frame.is-desktop .auth-loading {
+  height: 100%;
+  min-height: 0;
+  flex: 1;
+}
+
+.desktop-titlebar {
+  position: relative;
+  z-index: 60;
+  height: 38px;
+  min-height: 38px;
+  flex: 0 0 38px;
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) minmax(180px, 420px) minmax(140px, 1fr);
+  align-items: center;
+  padding-left: 10px;
+  background: var(--surface-panel);
+  border-bottom: 1px solid var(--line-subtle);
+  color: var(--text-primary);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.desktop-titlebar.is-mac {
+  padding-left: 78px;
+  padding-right: 12px;
+}
+
+.desktop-titlebar-left {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.desktop-app-menu-anchor {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.desktop-app-menu-trigger {
+  height: 28px;
+  max-width: 240px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 8px 0 5px;
+  border-radius: 6px;
+  color: var(--text-primary);
+  background: transparent;
+  font-family: var(--ide-font);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: background .12s ease;
+}
+
+.desktop-app-menu-trigger:hover,
+.desktop-app-menu-trigger.open {
+  background: var(--surface-hover);
+}
+
+.desktop-titlebar-logo {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  color: #f6f3ea;
+  background: #1f2422;
+  font-family: var(--manuscript-font);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.desktop-titlebar-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-titlebar-caret {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+}
+
+.desktop-app-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 80;
+  min-width: 228px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--text-primary);
+  background: var(--surface-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  box-shadow: 0 14px 36px rgba(18, 22, 26, .16);
+}
+
+.desktop-app-menu button {
+  width: 100%;
+  min-height: 31px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 10px;
+  border-radius: 6px;
+  text-align: left;
+  color: var(--text-primary);
+  background: transparent;
+  font-family: var(--ide-font);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.desktop-app-menu button:hover {
+  background: var(--surface-hover);
+}
+
+.desktop-app-menu button.danger {
+  color: var(--danger);
+}
+
+.desktop-app-menu button.danger:hover {
+  background: var(--danger-soft);
+}
+
+.desktop-app-menu button kbd {
+  margin-left: auto;
+  font-family: var(--ide-font);
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.desktop-app-menu-divider {
+  display: block;
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line-subtle);
+}
+
+.desktop-titlebar-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+.desktop-search-pill {
+  width: min(100%, 340px);
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid var(--line-subtle);
+  background: color-mix(in srgb, var(--surface-raised) 76%, var(--surface-app));
+  color: var(--text-muted);
+  font-family: var(--ide-font);
+  font-size: 12px;
+  transition: border-color .14s ease, background .14s ease, color .14s ease;
+}
+
+.desktop-search-pill:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+}
+
+.desktop-search-pill > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-search-pill > kbd {
+  margin-left: auto;
+  flex: 0 0 auto;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--line-subtle);
+  background: var(--surface-panel);
+  font-family: var(--ide-font);
+  font-size: 10.5px;
+  color: var(--text-faint);
+}
+
+.desktop-titlebar-brand-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.desktop-titlebar-right {
+  height: 100%;
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-end;
+}
+
+.desktop-window-controls {
+  height: 100%;
+  display: flex;
+  align-items: stretch;
+}
+
+.desktop-win-btn {
+  width: 44px;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--text-secondary);
+  background: transparent;
+  border-radius: 0;
+  transition: background .1s ease, color .1s ease;
+}
+
+.desktop-win-btn:hover {
+  color: var(--text-primary);
+  background: var(--surface-hover);
+}
+
+.desktop-win-btn.close {
+  width: 46px;
+}
+
+.desktop-win-btn.close:hover {
+  color: #fff;
+  background: #e81123;
+}
+
+/* 原生 App 交互质感：控件区禁止网页式误选文字，正文与对话区保持自由复制 */
+.desktop-frame.is-desktop .sidebar,
+.desktop-frame.is-desktop .editor-document-tabs,
+.desktop-frame.is-desktop .chapter-rail,
+.desktop-frame.is-desktop .writing-toolbar,
+.desktop-frame.is-desktop .writing-footer,
+.desktop-frame.is-desktop .tui-agent-header,
+.desktop-frame.is-desktop .tui-agent-statusline,
+.desktop-frame.is-desktop .agent-context-line {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.desktop-frame.is-desktop textarea,
+.desktop-frame.is-desktop input,
+.desktop-frame.is-desktop .yemu-collab-transcript,
+.desktop-frame.is-desktop .agent-markdown,
+.desktop-frame.is-desktop .material-detail-body {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+html[data-theme='dark'] .desktop-titlebar {
+  background: var(--ide-panel);
+  border-bottom-color: var(--ide-line);
+}
+
+html[data-theme='dark'] .desktop-titlebar-logo {
+  color: #161b19;
+  background: var(--brand);
+}
+
+html[data-theme='dark'] .desktop-app-menu {
+  background: var(--ide-paper);
+  border-color: var(--ide-line-strong);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .5);
+}
+
+html[data-theme='dark'] .desktop-search-pill {
+  background: var(--ide-bg);
+  border-color: var(--ide-line);
+}
+
+html[data-theme='dark'] .desktop-search-pill:hover {
+  background: var(--ide-paper);
+  border-color: var(--ide-line-strong);
+}
+
+html[data-theme='dark'] .desktop-win-btn:hover {
+  background: var(--ide-hover);
+}
+
+html[data-theme='dark'] .desktop-win-btn.close:hover {
+  color: #fff;
+  background: #e81123;
 }
