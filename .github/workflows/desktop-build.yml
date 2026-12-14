@@ -30,7 +30,7 @@ jobs:
             INCLUDE_MACOS=false
           fi
           if [ "$INCLUDE_MACOS" = "true" ]; then
-            echo 'matrix={"include":[{"os":"windows-latest","target":"x86_64-pc-windows-msvc","artifact":"yemu-novel-windows-x64","bundles":"nsis"},{"os":"macos-15-intel","target":"x86_64-apple-darwin","artifact":"yemu-novel-macos-x64","bundles":"app,dmg"},{"os":"macos-14","target":"aarch64-apple-darwin","artifact":"yemu-novel-macos-arm64","bundles":"app,dmg"}]}' >> "$GITHUB_OUTPUT"
+            echo 'matrix={"include":[{"os":"windows-latest","target":"x86_64-pc-windows-msvc","artifact":"yemu-novel-windows-x64","bundles":"nsis"},{"os":"macos-15-intel","target":"x86_64-apple-darwin","artifact":"yemu-novel-macos-x64","bundles":"app,dmg"},{"os":"macos-15","target":"aarch64-apple-darwin","artifact":"yemu-novel-macos-arm64","bundles":"app,dmg"}]}' >> "$GITHUB_OUTPUT"
           else
             echo 'matrix={"include":[{"os":"windows-latest","target":"x86_64-pc-windows-msvc","artifact":"yemu-novel-windows-x64","bundles":"nsis"}]}' >> "$GITHUB_OUTPUT"
           fi
