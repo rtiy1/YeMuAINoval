@@ -49,9 +49,24 @@ export function isReadOnlyWorkspaceFile(relativePath) {
   return String(relativePath || '').replace(/\\/g, '/').replace(/^\/+/, '') === 'yemu.json'
 }
 
+export function extractWorkspaceTreeNodes(payload) {
+  if (Array.isArray(payload)) return payload
+  if (Array.isArray(payload?.nodes)) return payload.nodes
+  if (Array.isArray(payload?.tree)) return payload.tree
+  if (Array.isArray(payload?.tree?.nodes)) return payload.tree.nodes
+  return []
+}
+
+export function workspaceNodeChapterNumber(node) {
+  if (!node || node.type !== 'file') return null
+  const num = node.chapterNumber ?? node.chapter?.number
+  return num != null && Number.isFinite(Number(num)) ? Number(num) : null
+}
+
 export function findChapterForWorkspaceNode(node, chapters = []) {
-  if (!node || node.type !== 'file' || node.chapterNumber == null) return null
-  return chapters.find((chapter) => Number(chapter.id) === Number(node.chapterNumber)) || null
+  const chapterNum = workspaceNodeChapterNumber(node)
+  if (chapterNum == null) return null
+  return chapters.find((chapter) => Number(chapter.id) === chapterNum) || null
 }
 
 export function normalizeNewWorkspaceFilePath(folder, rawName) {

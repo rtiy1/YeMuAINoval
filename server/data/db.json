@@ -6,7 +6,8 @@
       "email": "acceptance-1784783058594@example.com",
       "passwordHash": "scrypt$NJib3VyulzcP4lSho1ja5Q$tNzAMMj_LtTe0sM-RWJLW1nOARJMPV2ChxbVUbJKycUq5lpaTzWT1WwrLIg8ryXir2F4GoWVzzQhd4oTNRet8g",
       "createdAt": "2026-07-23T05:04:20.596Z",
-      "settings": null
+      "settings": null,
+      "authVersion": 0
     },
     {
       "id": "349928a2-d14f-42ce-bd15-52613117f33e",
@@ -14,7 +15,8 @@
       "email": "diag-1784783363404@example.com",
       "passwordHash": "scrypt$owp4f2lu2p-knfiETFKZ7Q$w_NscLOwnq-t9e6Ajm25dOmcXzZQIfa5-MzCoSIQTZF27X3Vp6DQZt5s2ZU5F_ytywgnWJ2C7QdB_UbSpRFH3g",
       "createdAt": "2026-07-23T05:09:24.064Z",
-      "settings": null
+      "settings": null,
+      "authVersion": 0
     },
     {
       "id": "fa33ff18-0f64-4d2f-8cc4-d0da4f240328",
@@ -22,7 +24,8 @@
       "email": "acceptance-1784783390630@example.com",
       "passwordHash": "scrypt$rpIRVP5Fqd0R5Dl1PRLs_Q$2fncUEtURlU2noj2zRu20mFcMpw9VQHMXd4HQZVa3fx0PEz1wW1C8Y3HzhIsIcogV4nvhuClzMvuue4wAMfPcg",
       "createdAt": "2026-07-23T05:09:52.022Z",
-      "settings": null
+      "settings": null,
+      "authVersion": 0
     },
     {
       "id": "09f597b9-9d8a-4d70-8fe9-3f718105222c",
@@ -30,7 +33,8 @@
       "email": "acceptance-1784783495474@example.com",
       "passwordHash": "scrypt$G_vmO6x3xZP9tMTxvBM9fw$5z0OKg_ZMLjtrEByUbKojdXtr9m8rDBHI9gWkwT9xsgWrUMxsb1OJUdiXJxS5ELOi4SWxYzSNvXiNMxOME71-g",
       "createdAt": "2026-07-23T05:11:36.694Z",
-      "settings": null
+      "settings": null,
+      "authVersion": 0
     },
     {
       "id": "7701f6a4-24c3-457c-bfc1-b852505ecf63",
@@ -38,7 +42,8 @@
       "email": "acceptance-1784783531229@example.com",
       "passwordHash": "scrypt$rqdCg3DbroDgSgJnz9qviA$eTDPA03L3qQOe-0OiThxlyTG4L2nb6t0kIaQGtRNAhU_GNi_XhQBs8rjeJ3LT-197jmxS2AodR4jUTYylBP5Vg",
       "createdAt": "2026-07-23T05:12:12.672Z",
-      "settings": null
+      "settings": null,
+      "authVersion": 0
     },
     {
       "id": "f1297863-610e-4002-bceb-62a5dcfdb9f6",
@@ -46,7 +51,8 @@
       "email": "acceptance-1784783726915@example.com",
       "passwordHash": "scrypt$NU4rVEgEJUYGIR7O_b2WWg$Iq45HMuul-RPTJzyoRayYOPUMfy3ZFScsZNj3tcmdDGXAdnc-plS7S2lH6Zaui3fb2tWT0k2zOWygSU0JmMlhw",
       "createdAt": "2026-07-23T05:15:28.378Z",
-      "settings": null
+      "settings": null,
+      "authVersion": 0
     },
     {
       "id": "3b8d9c3e-969b-473d-95fb-1a91f1afc834",
@@ -54,7 +60,8 @@
       "email": "acceptance-1784783979356@example.com",
       "passwordHash": "scrypt$cIc1eyad0deSoCfGuDme5g$5PxkIOLIIUjOFvuO1ew5p2nw9Dkko2RXdfjqNGIy2urcttXKsFJQgbq3RCZa0M4HgTvGJwW--k_IS5ca3a0QdQ",
       "createdAt": "2026-07-23T05:19:40.983Z",
-      "settings": null
+      "settings": null,
+      "authVersion": 0
     },
     {
       "id": "f60f10c9-4a48-4b99-89a9-3ef0e0aaaa74",
@@ -62,7 +69,8 @@
       "email": "acceptance-1784784226317@example.com",
       "passwordHash": "scrypt$lArhmC5sAE8UM387xpz-lg$bZjQ99wKQ0-V9W-IwKA5FDJzZg2BwVWCm-utJgpQDNARthwziBHGN9AzIibPl8vpTAEMli85Cn_-yWoPSw5eFQ",
       "createdAt": "2026-07-23T05:23:47.495Z",
-      "settings": null
+      "settings": null,
+      "authVersion": 0
     },
     {
       "id": "009d919e-88dc-453a-9379-831dc434689a",
@@ -70,7 +78,18 @@
       "email": "acceptance-1784784278797@example.com",
       "passwordHash": "scrypt$DLxh--pomV39I50-jtbjDw$Em3v9i8d-t77ZqsB_mzFL4T2nZMML-TOALOPkuLojre8595dBRMGoTcal0W08enIf9uRP-nrlq1NR6jpjvEr3Q",
       "createdAt": "2026-07-23T05:24:40.023Z",
-      "settings": null
+      "settings": null,
+      "authVersion": 0
+    },
+    {
+      "id": "local-user",
+      "name": "本地作者",
+      "email": "local@yemu.local",
+      "passwordHash": null,
+      "authVersion": 0,
+      "settings": {},
+      "createdAt": "2026-12-14T14:23:31.427Z",
+      "updatedAt": "2026-12-14T14:23:31.427Z"
     }
   ],
   "sessions": [
@@ -561,6 +580,24 @@
       "createdAt": "2026-07-23T05:24:40.024Z",
       "updatedAt": "2026-07-23T05:24:40.024Z",
       "style": ""
+    },
+    {
+      "id": "a3f0ffdf-8830-4072-a9b2-24b71e65afc7",
+      "userId": "local-user",
+      "title": "我的第一本书",
+      "type": "长篇",
+      "genre": "现代言情",
+      "status": "构思中",
+      "progress": 0,
+      "words": "0",
+      "updated": "刚刚",
+      "chapters": 1,
+      "style": "",
+      "tone": "等待你的第一笔设定",
+      "cover": "cover-new",
+      "isActive": true,
+      "createdAt": "2026-12-14T14:23:31.427Z",
+      "updatedAt": "2026-12-14T14:23:31.427Z"
     }
   ],
   "chapters": {
@@ -915,6 +952,17 @@
         "updatedAt": "2026-07-23T05:24:45.542Z",
         "outline": ""
       }
+    ],
+    "a3f0ffdf-8830-4072-a9b2-24b71e65afc7": [
+      {
+        "id": 1,
+        "title": "第一章",
+        "outline": "",
+        "words": "0",
+        "state": "draft",
+        "createdAt": "2026-12-14T14:23:31.427Z",
+        "updatedAt": "2026-12-14T14:23:31.427Z"
+      }
     ]
   },
   "drafts": {
@@ -997,6 +1045,9 @@
       "1": "主角收到盖有明日邮戳的信，信中预告港口将发生事故。",
       "2": "主角赶到旧港，发现事故与十年前的失踪案相连。",
       "3": "退潮露出关键证据，幕后人开始阻止调查。"
+    },
+    "a3f0ffdf-8830-4072-a9b2-24b71e65afc7": {
+      "1": ""
     }
   },
   "ideas": [],
@@ -1147,6 +1198,9 @@
       "1": [],
       "2": [],
       "3": []
+    },
+    "a3f0ffdf-8830-4072-a9b2-24b71e65afc7": {
+      "1": []
     }
   },
   "writingLog": [
@@ -1225,5 +1279,6 @@
   "writingTasks": [],
   "foreshadows": [],
   "storyMemories": [],
-  "aiUsage": []
+  "aiUsage": [],
+  "agentThreads": []
 }

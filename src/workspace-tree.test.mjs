@@ -3,11 +3,13 @@ import assert from 'node:assert/strict'
 
 import {
   countTreeFiles,
+  extractWorkspaceTreeNodes,
   findChapterForWorkspaceNode,
   flattenTreeFiles,
   isReadOnlyWorkspaceFile,
   joinWorkspaceAbsolutePath,
   normalizeNewWorkspaceFilePath,
+  workspaceNodeChapterNumber,
 } from './workspace-tree.mjs'
 
 test('countTreeFiles and flattenTreeFiles traverse nested workspace directories', () => {
@@ -68,6 +70,12 @@ test('workspace node helpers match chapters, readonly files, and OS paths', () =
     findChapterForWorkspaceNode({ type: 'file', chapterNumber: 2 }, chapters)?.title,
     '风起',
   )
+  assert.equal(
+    findChapterForWorkspaceNode({ type: 'file', chapter: { number: 1, title: '开端' } }, chapters)?.title,
+    '开端',
+  )
+  assert.equal(workspaceNodeChapterNumber({ type: 'file', chapter: { number: 2 } }), 2)
+  assert.equal(extractWorkspaceTreeNodes({ tree: { root: '/tmp', nodes: [{ type: 'file', name: 'a.md' }] } }).length, 1)
   assert.equal(findChapterForWorkspaceNode({ type: 'file', path: '大纲/总纲.md' }, chapters), null)
   assert.equal(isReadOnlyWorkspaceFile('yemu.json'), true)
   assert.equal(isReadOnlyWorkspaceFile('大纲/大纲.md'), false)
