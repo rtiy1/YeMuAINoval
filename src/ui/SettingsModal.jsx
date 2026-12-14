@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Archive,
   Bot,
   BrainCircuit,
   Check,
@@ -34,10 +33,18 @@ import {
   isMacPlatform,
 } from '../platform.mjs'
 import {
+  COMPACTION_STRATEGY_PRESETS,
+  CONTEXT_WINDOW_PRESETS,
+  DEFAULT_COMPACTION_RESERVE_TOKENS,
+  DEFAULT_CONTEXT_WINDOW,
   MODEL_VENDOR_OPTIONS,
   SETTINGS_SECTIONS,
+  TEMPERATURE_PRESETS,
   THINKING_BUDGET_LEVELS,
+  TUI_COMPACTION_DEFAULTS,
   compactTokenCount,
+  detectCompactionPresetId,
+  formatChineseCharEstimate,
   freshModelProfile,
   reasoningOptionsForCapabilities,
   resolveWebCompactionThreshold,
@@ -57,6 +64,99 @@ function AppleSwitch({ checked, onChange, label, id }) {
     >
       <span className="apple-switch-thumb" aria-hidden="true" />
     </button>
+  )
+}
+
+function ReasoningEffortSelect({
+  value,
+  options,
+  open,
+  onOpenChange,
+  onChange,
+  containerRef,
+}) {
+  const activeOption = options.find((option) => option.value === value) || options[0]
+  const activeIndex = Math.max(0, options.findIndex((option) => option.value === activeOption?.value))
+
+  function handleTriggerKeyDown(event) {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      if (!open) {
+        onOpenChange(true)
+        return
+      }
+      const delta = event.key === 'ArrowDown' ? 1 : -1
+      const next = options[(activeIndex + delta + options.length) % options.length]
+      if (next) onChange(next.value)
+    } else if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      onOpenChange(!open)
+    } else if (event.key === 'Home' && open) {
+      event.preventDefault()
+      if (options[0]) onChange(options[0].value)
+    } else if (event.key === 'End' && open) {
+      event.preventDefault()
+      if (options.at(-1)) onChange(options.at(-1).value)
+    }
+  }
+
+  return (
+    <div className="apple-select-wrap" ref={containerRef}>
+      <button
+        type="button"
+        className={`apple-select-trigger ${open ? 'open' : ''}`}
+        role="combobox"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label="思考强度"
+        onClick={() => onOpenChange(!open)}
+        onKeyDown={handleTriggerKeyDown}
+      >
+        <span className="apple-select-icon" aria-hidden="true">
+          <BrainCircuit size={16} />
+        </span>
+        <span className="apple-select-value">
+          <span className="apple-select-title-row">
+            <strong>{activeOption?.label || 'Auto'}</strong>
+            {activeOption?.value === '' && <span className="apple-select-inline-sub">模型默认</span>}
+            {activeOption?.badge && <span className="apple-select-badge">{activeOption.badge}</span>}
+          </span>
+          <small>{activeOption?.description || ''}</small>
+        </span>
+        <ChevronDown size={15} className="apple-select-chevron" aria-hidden="true" />
+      </button>
+
+      {open && (
+        <div className="apple-select-popover" role="listbox" aria-label="选择思考强度">
+          {options.map((option) => {
+            const selected = option.value === activeOption?.value
+            return (
+              <button
+                type="button"
+                role="option"
+                key={option.value || 'auto'}
+                aria-selected={selected}
+                className={`apple-select-option ${selected ? 'selected' : ''}`}
+                onClick={() => {
+                  onChange(option.value)
+                  onOpenChange(false)
+                }}
+              >
+                <span className="apple-select-option-copy">
+                  <span className="apple-select-title-row">
+                    <strong>{option.label}</strong>
+                    {option.value === '' && <span className="apple-select-inline-sub">模型默认</span>}
+                    {option.badge && <span className="apple-select-badge">{option.badge}</span>}
+                  </span>
+                  <small>{option.description}</small>
+                </span>
+                {selected && <Check size={15} className="apple-select-check" aria-hidden="true" />}
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -359,6 +459,7 @@ export function SettingsModal({
   const [saving, setSaving] = useState(false)
   const [modelList, setModelList] = useState([])
   const [modelPickerOpen, setModelPickerOpen] = useState(false)
+  const [reasoningPickerOpen, setReasoningPickerOpen] = useState(false)
   const [showApiKey, setShowApiKey] = useState(false)
   const [modelCapabilities, setModelCapabilities] = useState(null)
   const [modelCapabilitiesById, setModelCapabilitiesById] = useState({})
@@ -369,6 +470,7 @@ export function SettingsModal({
   const [loadVersion, setLoadVersion] = useState(0)
   const [form, setForm] = useState(() => settingsFormValue())
   const modelPickerRef = useRef(null)
+  const reasoningPickerRef = useRef(null)
 
   useEffect(() => {
     let mounted = true
@@ -390,7 +492,10 @@ export function SettingsModal({
   useEffect(() => {
     function handleKeyDown(event) {
       if (event.key !== 'Escape') return
-      if (modelPickerOpen) {
+      if (reasoningPickerOpen) {
+        event.stopPropagation()
+        setReasoningPickerOpen(false)
+      } else if (modelPickerOpen) {
         event.stopPropagation()
         setModelPickerOpen(false)
       } else {
@@ -399,7 +504,7 @@ export function SettingsModal({
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [modelPickerOpen, onClose])
+  }, [modelPickerOpen, reasoningPickerOpen, onClose])
 
   useEffect(() => {
     if (!modelPickerOpen) return undefined
@@ -409,6 +514,15 @@ export function SettingsModal({
     document.addEventListener('mousedown', handleOutside)
     return () => document.removeEventListener('mousedown', handleOutside)
   }, [modelPickerOpen])
+
+  useEffect(() => {
+    if (!reasoningPickerOpen) return undefined
+    function handleOutside(event) {
+      if (!reasoningPickerRef.current?.contains(event.target)) setReasoningPickerOpen(false)
+    }
+    document.addEventListener('mousedown', handleOutside)
+    return () => document.removeEventListener('mousedown', handleOutside)
+  }, [reasoningPickerOpen])
 
   const selectedProfile = form.modelProfiles.find((profile) => profile.id === form.activeModelProfileId) || form.modelProfiles[0]
   const currentSectionMeta = SETTINGS_SECTIONS.find((section) => section.id === activeSection) || SETTINGS_SECTIONS[0]
@@ -623,10 +737,26 @@ export function SettingsModal({
     connected: `连接正常${modelList.length ? ` · ${modelList.length} 个模型` : ''}`,
     error: '连接测试失败',
   }[connectionStatus]
-  const effectiveContextWindow = Number(selectedProfile.contextWindow) || Number(modelCapabilities?.contextWindow) || 100000
+  const effectiveContextWindow = Number(selectedProfile.contextWindow) || Number(modelCapabilities?.contextWindow) || DEFAULT_CONTEXT_WINDOW
   const compactionThreshold = resolveWebCompactionThreshold(effectiveContextWindow, form.compaction)
+  const autoCompactEnabled = form.compaction.enabled && form.compaction.strategy !== 'off'
+  const activeCompactionPresetId = detectCompactionPresetId(form.compaction)
+  const keepRecentTokens = Math.max(1, Number(form.compaction.keepRecentTokens) || TUI_COMPACTION_DEFAULTS.keepRecentTokens)
+  const effectiveKeepRecent = Math.min(keepRecentTokens, compactionThreshold)
+  const budgetRecentPct = Math.min(100, Math.max(3, (effectiveKeepRecent / Math.max(1, effectiveContextWindow)) * 100))
+  const budgetTriggerPct = Math.min(100, Math.max(budgetRecentPct, (compactionThreshold / Math.max(1, effectiveContextWindow)) * 100))
+  const budgetHistoryPct = Math.max(0, budgetTriggerPct - budgetRecentPct)
+  const budgetReserveTokens = Math.max(0, effectiveContextWindow - compactionThreshold)
+  const contextWindowSource = selectedProfile.contextWindow
+    ? '手动指定'
+    : selectedProfile.model && modelCapabilities?.contextWindow
+      ? '目录识别'
+      : '默认兜底'
   const availableReasoningOptions = reasoningOptionsForCapabilities(modelCapabilities)
   const explicitReasoning = selectedProfile.reasoningEffort && selectedProfile.reasoningEffort !== 'off'
+  const currentTemp = Number(selectedProfile.temperature ?? 0.7)
+  const tempRangePct = Math.min(100, Math.max(0, (currentTemp / 2) * 100))
+  const tempDescriptor = currentTemp <= 0.4 ? '严谨稳定' : currentTemp <= 0.85 ? '均衡自然' : currentTemp <= 1.25 ? '生动创意' : '高度发散'
   const filteredModels = useMemo(() => {
     const q = String(selectedProfile.model || '').trim().toLowerCase()
     if (!q) return modelList.slice(0, 60)
@@ -749,12 +879,12 @@ export function SettingsModal({
                               <button type="button" className={selectedProfile.provider === 'openai' ? 'active' : ''} onClick={() => updateField('provider', 'openai')}>
                                 <Bot size={17} />
                                 <span><strong>OpenAI 兼容协议</strong><small>Chat Completions 接口（大多数中转站）</small></span>
-                                <Check size={15} />
+                                {selectedProfile.provider === 'openai' && <Check size={15} />}
                               </button>
                               <button type="button" className={selectedProfile.provider === 'anthropic' ? 'active' : ''} onClick={() => updateField('provider', 'anthropic')}>
                                 <Sparkles size={17} />
                                 <span><strong>Anthropic 协议</strong><small>Claude Messages 原生接口</small></span>
-                                <Check size={15} />
+                                {selectedProfile.provider === 'anthropic' && <Check size={15} />}
                               </button>
                             </div>
                           )}
@@ -895,106 +1025,254 @@ export function SettingsModal({
                           </div>
                         </div>
                         <div className="settings-connection-fields">
-                          <label className="settings-field">
-                            <span>思考强度</span>
-                            <div className="settings-select-wrap">
-                              <BrainCircuit size={16} />
-                              <select value={selectedProfile.reasoningEffort} onChange={(e) => updateField('reasoningEffort', e.target.value)}>
-                                {availableReasoningOptions.map((option) => (
-                                  <option key={option.value || 'auto'} value={option.value}>
-                                    {option.label}{option.value === '' ? '（模型默认）' : ` — ${option.description}`}
-                                  </option>
-                                ))}
-                              </select>
-                              <ChevronDown size={14} />
+                          <div className="settings-field">
+                            <div className="settings-field-label-row">
+                              <span>思考强度</span>
+                              <span className="settings-field-meta">
+                                {modelCapabilities?.reasoning === false ? '当前模型不支持' : modelCapabilities?.reasoning === true ? '模型支持可控思考' : '随模型能力自动适配'}
+                              </span>
                             </div>
-                            <small>{modelCapabilities?.reasoning === false ? '当前模型不支持可控思考。' : '仅展示当前模型支持的思考档位；档位越高，深度推理耗时越长。'}</small>
-                          </label>
+                            <ReasoningEffortSelect
+                              value={selectedProfile.reasoningEffort}
+                              options={availableReasoningOptions}
+                              open={reasoningPickerOpen}
+                              onOpenChange={setReasoningPickerOpen}
+                              onChange={(nextValue) => updateField('reasoningEffort', nextValue)}
+                              containerRef={reasoningPickerRef}
+                            />
+                            <small>{modelCapabilities?.reasoning === false ? '当前模型不支持可控思考，保持 Auto 或 Off 即可。' : '仅展示当前模型支持的思考档位；档位越高，深度推演耗时越长。'}</small>
+                          </div>
 
-                          <label className="settings-field">
+                          <div className="settings-field settings-temp-field">
                             <div className="settings-field-label-row">
                               <span>采样温度</span>
-                              <strong className="settings-temp-value">{Number(selectedProfile.temperature).toFixed(1)}</strong>
+                              <span className="settings-temp-pill">
+                                <strong className="settings-temp-value">{currentTemp.toFixed(1)}</strong>
+                                <span>{tempDescriptor}</span>
+                              </span>
+                            </div>
+                            <div className="settings-temp-presets" role="group" aria-label="采样温度快捷档位">
+                              {TEMPERATURE_PRESETS.map((preset) => {
+                                const isCurrent = Math.abs(currentTemp - preset.value) < 0.05
+                                return (
+                                  <button
+                                    type="button"
+                                    key={preset.value}
+                                    className={`settings-temp-preset ${isCurrent ? 'active' : ''}`}
+                                    disabled={explicitReasoning}
+                                    onClick={() => updateField('temperature', preset.value)}
+                                  >
+                                    <strong>{preset.label}</strong>
+                                    <small>{preset.value.toFixed(1)}</small>
+                                  </button>
+                                )
+                              })}
                             </div>
                             <input
                               type="range"
                               min="0"
                               max="2"
                               step="0.1"
-                              value={selectedProfile.temperature}
+                              value={currentTemp}
                               onChange={(e) => updateField('temperature', Number(e.target.value))}
-                              className="settings-slider"
+                              className="apple-range-slider"
+                              style={{ '--range-pct': `${tempRangePct}%` }}
                               disabled={explicitReasoning}
+                              aria-label="采样温度滑块"
                             />
-                            <div className="settings-range-labels"><span>0.0 严谨稳定</span><span>0.7 平衡自然</span><span>2.0 发散创意</span></div>
-                            <small>{explicitReasoning ? '已启用思考强度，当前模型会自动忽略采样温度。' : '写小说推荐 0.7 – 1.0，审稿或大纲整理推荐 0.3 – 0.6。'}</small>
-                          </label>
+                            <div className="settings-range-labels">
+                              <span>0.0 严谨稳定</span>
+                              <span>1.0 生动自然</span>
+                              <span>2.0 发散创意</span>
+                            </div>
+                            <small>{explicitReasoning ? '已启用显式思考强度，推理模型会自动忽略采样温度。' : '写小说推荐 0.7 – 1.0，审稿或大纲整理推荐 0.3 – 0.6。'}</small>
+                          </div>
                         </div>
                       </section>
 
-                      <section className="settings-section">
+                      <section className="settings-section settings-context-section">
                         <div className="settings-section-heading">
                           <div>
-                            <h3>上下文自动压缩</h3>
-                            <p>长篇对话接近模型窗口上限时，将较早对话整理成摘要，持续保持连贯。</p>
+                            <h3>上下文窗口与自动压缩</h3>
+                            <p>现代主力模型普遍支持 1M 窗口；在甜点区触发滚动摘要可兼顾文风连贯、响应速度与 Token 成本。</p>
                           </div>
-                          <strong className="settings-threshold-preview">约 {compactTokenCount(compactionThreshold)} 触发</strong>
+                          <span className={`settings-threshold-pill ${autoCompactEnabled ? 'active' : ''}`}>
+                            {autoCompactEnabled ? `约 ${compactTokenCount(compactionThreshold)} 触发` : '手动 /compact'}
+                          </span>
                         </div>
-                        <div className="settings-provider-picker">
-                          <button type="button" className={form.compaction.enabled && form.compaction.strategy !== 'off' ? 'active' : ''} onClick={() => setForm((current) => ({ ...current, compaction: { ...current.compaction, enabled: true, strategy: 'context-full' } }))}>
-                            <Archive size={17} />
-                            <span><strong>自动维护</strong><small>推荐，长对话自动摘要不中断</small></span>
-                            <Check size={15} />
-                          </button>
-                          <button type="button" className={!form.compaction.enabled || form.compaction.strategy === 'off' ? 'active' : ''} onClick={() => setForm((current) => ({ ...current, compaction: { ...current.compaction, enabled: false, strategy: 'off' } }))}>
-                            <X size={17} />
-                            <span><strong>手动控制</strong><small>仅在输入 /compact 时压缩</small></span>
-                            <Check size={15} />
-                          </button>
+
+                        <div className="context-switch-row">
+                          <div className="context-switch-copy">
+                            <strong>长对话自动压缩</strong>
+                            <small>接近阈值时自动将较早对话整理为滚动摘要；磁盘中的章节与设定文件不会被改动。</small>
+                          </div>
+                          <AppleSwitch
+                            id="compaction-auto-switch"
+                            checked={autoCompactEnabled}
+                            label="长对话自动压缩"
+                            onChange={(checked) => setForm((current) => ({
+                              ...current,
+                              compaction: {
+                                ...current.compaction,
+                                enabled: checked,
+                                strategy: checked ? 'context-full' : 'off',
+                              },
+                            }))}
+                          />
                         </div>
-                        <small className="settings-context-note">压缩只整理较早对话，最近内容保持原文；磁盘中的章节与设定文件不会被改动。</small>
+
+                        <div className="context-window-block">
+                          <div className="settings-field-label-row">
+                            <span>上下文窗口档位</span>
+                            <span className="settings-field-meta">
+                              当前生效：{compactTokenCount(effectiveContextWindow)}（{contextWindowSource}）
+                            </span>
+                          </div>
+                          <div className="context-window-pills" role="group" aria-label="上下文窗口档位">
+                            {CONTEXT_WINDOW_PRESETS.map((preset) => {
+                              const isSelected = preset.value === ''
+                                ? selectedProfile.contextWindow === '' || selectedProfile.contextWindow == null
+                                : Number(selectedProfile.contextWindow) === preset.value
+                              return (
+                                <button
+                                  type="button"
+                                  key={preset.label}
+                                  className={isSelected ? 'active' : ''}
+                                  aria-pressed={isSelected}
+                                  onClick={() => updateField('contextWindow', preset.value)}
+                                >
+                                  {preset.label}
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </div>
+
+                        <div className={`context-budget-card ${autoCompactEnabled ? '' : 'is-manual'}`}>
+                          <div className="context-budget-header">
+                            <strong>上下文配额分布</strong>
+                            <small>
+                              {autoCompactEnabled
+                                ? `总窗口 ${compactTokenCount(effectiveContextWindow)} · ${formatChineseCharEstimate(compactionThreshold)}对话后自动压缩`
+                                : `总窗口 ${compactTokenCount(effectiveContextWindow)} · 自动压缩已关闭，仅手动 /compact 时整理`}
+                            </small>
+                          </div>
+                          <div className="context-budget-bar" aria-hidden="true">
+                            <span className="budget-seg-recent" style={{ width: `${budgetRecentPct}%` }} />
+                            <span className="budget-seg-history" style={{ width: `${budgetHistoryPct}%` }} />
+                            <span className="budget-seg-reserve" />
+                          </div>
+                          <div className="context-budget-metrics">
+                            <div>
+                              <span className="budget-dot recent" aria-hidden="true" />
+                              <div>
+                                <small>保留最近原文</small>
+                                <strong>{compactTokenCount(effectiveKeepRecent)} <em>{formatChineseCharEstimate(effectiveKeepRecent)}</em></strong>
+                              </div>
+                            </div>
+                            <div>
+                              <span className="budget-dot trigger" aria-hidden="true" />
+                              <div>
+                                <small>自动压缩触发线</small>
+                                <strong>{autoCompactEnabled ? compactTokenCount(compactionThreshold) : '手动'} <em>{autoCompactEnabled ? formatChineseCharEstimate(compactionThreshold) : '不自动触发'}</em></strong>
+                              </div>
+                            </div>
+                            <div>
+                              <span className="budget-dot reserve" aria-hidden="true" />
+                              <div>
+                                <small>剩余安全与输出余量</small>
+                                <strong>{compactTokenCount(budgetReserveTokens)} <em>总窗 {compactTokenCount(effectiveContextWindow)}</em></strong>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="context-presets-block">
+                          <div className="settings-field-label-row">
+                            <span>压缩策略预设</span>
+                            {activeCompactionPresetId === 'custom' && (
+                              <button
+                                type="button"
+                                className="settings-clear-key"
+                                onClick={() => setForm((current) => ({ ...current, compaction: { ...COMPACTION_STRATEGY_PRESETS[0].patch } }))}
+                              >
+                                当前为自定义参数 · 恢复推荐默认
+                              </button>
+                            )}
+                          </div>
+                          <div className={`context-preset-grid ${autoCompactEnabled ? '' : 'is-dimmed'}`}>
+                            {COMPACTION_STRATEGY_PRESETS.map((preset) => {
+                              const selected = activeCompactionPresetId === preset.id
+                              const previewThreshold = resolveWebCompactionThreshold(effectiveContextWindow, preset.patch)
+                              return (
+                                <button
+                                  type="button"
+                                  key={preset.id}
+                                  className={`context-preset-card ${selected ? 'active' : ''}`}
+                                  aria-pressed={selected}
+                                  onClick={() => setForm((current) => ({ ...current, compaction: { ...preset.patch } }))}
+                                >
+                                  <div className="context-preset-head">
+                                    <span className="context-preset-title">
+                                      <strong>{preset.label}</strong>
+                                      {preset.badge && <span className="apple-select-badge">{preset.badge}</span>}
+                                    </span>
+                                    {selected && <Check size={14} className="context-preset-check" aria-hidden="true" />}
+                                  </div>
+                                  <p>{preset.description}</p>
+                                  <span className="context-preset-meta">
+                                    约 {compactTokenCount(previewThreshold)} 触发 · 留 {compactTokenCount(preset.patch.keepRecentTokens)} 原文
+                                  </span>
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </div>
                       </section>
 
                       <section className="settings-section settings-capability-section">
                         <div className="settings-section-heading">
                           <div>
-                            <h3>当前模型能力与高级覆盖</h3>
-                            <p>默认自动从模型目录识别，普通写作无需手动干预。</p>
+                            <h3>当前模型能力与高级微调</h3>
+                            <p>常用设置均已在上方一键集成；如需精细调参可展开下方选项。</p>
                           </div>
                         </div>
                         <div className="settings-capability-strip">
-                          <span><small>上下文窗口</small><strong>{compactTokenCount(modelCapabilities?.contextWindow || effectiveContextWindow)}</strong></span>
-                          <span><small>最大输出</small><strong>{compactTokenCount(modelCapabilities?.maxTokens || 16384)}</strong></span>
-                          <span><small>可控思考</small><strong>{modelCapabilities?.reasoning === false ? '不支持' : modelCapabilities?.reasoning === true ? '支持' : '自动识别'}</strong></span>
+                          <span><small>生效上下文窗口</small><strong>{compactTokenCount(effectiveContextWindow)}</strong></span>
+                          <span><small>最大输出上限</small><strong>{compactTokenCount(modelCapabilities?.maxTokens || 32768)}</strong></span>
+                          <span><small>可控思考能力</small><strong>{modelCapabilities?.reasoning === false ? '不支持' : modelCapabilities?.reasoning === true ? '支持' : '自动识别'}</strong></span>
                         </div>
                         <details className="settings-advanced">
-                          <summary>展开高级覆盖与压缩阈值参数</summary>
+                          <summary>
+                            <span>展开高级覆盖与精确思考预算</span>
+                            <ChevronDown size={14} className="settings-advanced-chevron" aria-hidden="true" />
+                          </summary>
                           <div className="settings-advanced-body">
                             <label className="settings-field">
-                              <span>上下文窗口覆盖</span>
-                              <input type="number" min="100" max="2000000" step="1" value={selectedProfile.contextWindow} placeholder={modelCapabilities?.contextWindow ? `自动 · ${modelCapabilities.contextWindow}` : '自动识别'} onChange={(e) => updateField('contextWindow', e.target.value === '' ? '' : Number(e.target.value))} />
-                              <small>留空即使用自动识别值；仅在私有代理目录不准确时填写。</small>
+                              <span>自定义上下文窗口（Tokens）</span>
+                              <input type="number" min="100" max="2000000" step="1" value={selectedProfile.contextWindow} placeholder={modelCapabilities?.contextWindow ? `自动 · ${modelCapabilities.contextWindow}` : `自动 · ${DEFAULT_CONTEXT_WINDOW}`} onChange={(e) => updateField('contextWindow', e.target.value === '' ? '' : Number(e.target.value))} />
+                              <small>留空即按模型目录识别（未知代理默认 200K）；最高支持 2,000,000。</small>
                             </label>
                             <div className="settings-advanced-grid">
                               <label className="settings-field">
                                 <span>固定触发 Tokens</span>
                                 <input type="number" min="-1" max="2000000" step="1" value={form.compaction.thresholdTokens} onChange={(event) => updateCompaction('thresholdTokens', Number(event.target.value))} />
-                                <small>-1 表示自动计算</small>
+                                <small>-1 表示自动计算（1M 模型自动甜点 200K）</small>
                               </label>
                               <label className="settings-field">
                                 <span>触发比例 %</span>
                                 <input type="number" min="-1" max="99" step="1" value={form.compaction.thresholdPercent} onChange={(event) => updateCompaction('thresholdPercent', Number(event.target.value))} />
-                                <small>-1 表示自动计算</small>
+                                <small>-1 表示自动；设为 85 可用满 85% 窗口</small>
                               </label>
                               <label className="settings-field">
                                 <span>预留 Tokens</span>
-                                <input type="number" min="0" max="2000000" step="1" value={form.compaction.reserveTokens ?? ''} placeholder="自动 · 16384" onChange={(event) => updateCompaction('reserveTokens', event.target.value === '' ? null : Number(event.target.value))} />
-                                <small>为回答与工具结果预留</small>
+                                <input type="number" min="0" max="2000000" step="1" value={form.compaction.reserveTokens ?? ''} placeholder={`自动 · ${DEFAULT_COMPACTION_RESERVE_TOKENS}`} onChange={(event) => updateCompaction('reserveTokens', event.target.value === '' ? null : Number(event.target.value))} />
+                                <small>为深度思考、长章输出与工具结果预留</small>
                               </label>
                               <label className="settings-field">
                                 <span>保留最近 Tokens</span>
                                 <input type="number" min="1" max="2000000" step="1" value={form.compaction.keepRecentTokens} onChange={(event) => updateCompaction('keepRecentTokens', Number(event.target.value))} />
-                                <small>最近原文不进入摘要</small>
+                                <small>压缩时最近原文不进入摘要（默认 48,000）</small>
                               </label>
                             </div>
                             <div className="settings-field">

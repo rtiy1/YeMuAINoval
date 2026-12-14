@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  DEFAULT_AUTO_COMPACTION_SOFT_CAP_TOKENS,
+  DEFAULT_CONTEXT_WINDOW,
+  DEFAULT_THREAD_COMPACTION_SETTINGS,
   accumulateTaskUsage,
   agentThreadPublic,
   agentTurnItems,
@@ -173,10 +176,17 @@ test('context compaction uses TUI thresholds and keeps a recent token budget', (
   assert.equal(plan.thresholdTokens, 2000)
 })
 
-test('context compaction threshold matches TUI fixed, percentage and reserve precedence', () => {
+test('context compaction threshold matches modern 1M-era fixed, percentage, reserve and soft-cap precedence', () => {
+  assert.equal(DEFAULT_CONTEXT_WINDOW, 200_000)
+  assert.equal(DEFAULT_THREAD_COMPACTION_SETTINGS.keepRecentTokens, 48_000)
   assert.equal(resolveThreadCompactionThreshold(100000, { thresholdTokens: 50000, thresholdPercent: 80 }), 50000)
   assert.equal(resolveThreadCompactionThreshold(100000, { thresholdTokens: -1, thresholdPercent: 80 }), 80000)
-  assert.equal(resolveThreadCompactionThreshold(100000, { thresholdTokens: -1, thresholdPercent: -1 }), 83616)
+  assert.equal(resolveThreadCompactionThreshold(100000, { thresholdTokens: -1, thresholdPercent: -1 }), 67232)
+  assert.equal(resolveThreadCompactionThreshold(200000, { thresholdTokens: -1, thresholdPercent: -1 }), 167232)
+  assert.equal(resolveThreadCompactionThreshold(1_000_000, { thresholdTokens: -1, thresholdPercent: -1 }), DEFAULT_AUTO_COMPACTION_SOFT_CAP_TOKENS)
+  assert.equal(resolveThreadCompactionThreshold(1_000_000, { thresholdTokens: 400_000, thresholdPercent: -1 }), 400_000)
+  assert.equal(resolveThreadCompactionThreshold(1_000_000, { thresholdTokens: -1, thresholdPercent: 85 }), 850_000)
+  assert.equal(resolveThreadCompactionThreshold(1_000_000, { thresholdTokens: -1, thresholdPercent: -1, reserveTokens: 64_000 }), 850_000)
   assert.equal(resolveThreadCompactionThreshold(4000, { thresholdTokens: -1, thresholdPercent: -1 }), 3400)
 })
 

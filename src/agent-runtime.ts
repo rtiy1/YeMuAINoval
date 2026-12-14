@@ -33,8 +33,8 @@ import {
 const packageRoot = path.resolve(import.meta.dir, "..");
 const skillsRoot = path.join(packageRoot, "skills");
 const MAX_SKILL_FILE_CHARS = 200_000;
-const DEFAULT_CONTEXT_WINDOW = 128_000;
-const DEFAULT_MAX_TOKENS = 16_384;
+const DEFAULT_CONTEXT_WINDOW = 200_000;
+const DEFAULT_MAX_TOKENS = 32_768;
 const MAX_OUTPUT_LIMIT_RECOVERIES = 3;
 const THINKING_EFFORTS = [
 	Effort.Minimal,

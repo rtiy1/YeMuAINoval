@@ -1,4 +1,4 @@
-import { threadCompactionPlan } from './agent-thread.mjs'
+import { DEFAULT_CONTEXT_WINDOW, threadCompactionPlan } from './agent-thread.mjs'
 import { invokeContextCompaction, storyAgentModelCapabilities } from './story-agent.mjs'
 import { activeModelSettings } from './model-settings.mjs'
 import { loadDb, updateDb } from './store.mjs'
@@ -23,7 +23,7 @@ async function compactThread({ taskId = null, threadId = null, userId = null, fo
     return null
   }
   const plan = threadCompactionPlan(thread, snapshot.writingTasks, {
-    contextWindow: modelSettings.contextWindow ?? modelCapabilities.contextWindow,
+    contextWindow: modelSettings.contextWindow ?? (modelSettings.model ? modelCapabilities.contextWindow : null) ?? DEFAULT_CONTEXT_WINDOW,
     compaction: user.settings?.compaction,
     force,
   })
@@ -55,8 +55,8 @@ async function compactThread({ taskId = null, threadId = null, userId = null, fo
       const newTurnIds = plan.turnIds.filter((id) => !alreadyCompacted.has(id))
       if (!newTurnIds.length) return null
       const timestamp = new Date().toISOString()
-      currentThread.contextSummary = String(result.summary).trim().slice(0, 30000)
-      currentThread.compactedTurnIds = [...alreadyCompacted, ...newTurnIds].slice(-40)
+      currentThread.contextSummary = String(result.summary).trim().slice(0, 60000)
+      currentThread.compactedTurnIds = [...alreadyCompacted, ...newTurnIds].slice(-200)
       currentThread.compactedTurnCount = Math.max(0, Number(currentThread.compactedTurnCount) || 0) + newTurnIds.length
       currentThread.contextSummaryUpdatedAt = timestamp
       currentThread.updatedAt = timestamp

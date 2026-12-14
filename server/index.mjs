@@ -20,6 +20,7 @@ import { compactAgentThread } from './context-compaction.mjs'
 import { buildWritingContext, STORY_MEMORY_ORDER } from './writing-context.mjs'
 import { applyStoryArtifacts, relationshipGraph } from './story-artifacts.mjs'
 import {
+  DEFAULT_CONTEXT_WINDOW,
   agentThreadPublic,
   agentTurnPublic,
   archiveTaskReasoning,
@@ -730,7 +731,19 @@ app.use(rateLimit({
 function publicSettings(settings) {
   const resolved = activeModelSettings(settings)
   const profiles = modelProfiles(settings)
-  const modelCapabilities = storyAgentModelCapabilities(resolved)
+  const hasExplicitModel = Boolean(String(resolved.model || '').trim())
+  const modelCapabilities = hasExplicitModel
+    ? storyAgentModelCapabilities(resolved)
+    : {
+      reasoning: null,
+      supportedEfforts: null,
+      configuredLevel: resolved.reasoningEffort || 'auto',
+      effectiveEffort: resolved.reasoningEffort && resolved.reasoningEffort !== 'off' ? resolved.reasoningEffort : undefined,
+      disableReasoning: resolved.reasoningEffort === 'off',
+      defaultEffort: undefined,
+      maxTokens: 32_768,
+      contextWindow: resolved.contextWindow ?? DEFAULT_CONTEXT_WINDOW,
+    }
   const configuredEffort = resolved.reasoningEffort || ''
   const effectiveReasoningEffort = configuredEffort && configuredEffort !== 'off'
     ? modelCapabilities.effectiveEffort || ''
@@ -746,7 +759,7 @@ function publicSettings(settings) {
     reasoningEffort: effectiveReasoningEffort,
     thinkingBudgets: resolved.thinkingBudgets ?? null,
     temperature: resolved.temperature ?? null,
-    contextWindow: resolved.contextWindow ?? modelCapabilities.contextWindow ?? null,
+    contextWindow: resolved.contextWindow ?? modelCapabilities.contextWindow ?? DEFAULT_CONTEXT_WINDOW,
     compaction: resolved.compaction,
     modelCapabilities,
   }
@@ -1375,13 +1388,15 @@ app.get('/api/settings', async (req, res, next) => {
 
 app.put('/api/settings', async (req, res, next) => {
   try {
-    const result = await updateDb((db) => {
+    const updatedUser = await updateDb((db) => {
       const user = db.users.find((item) => item.id === req.user.id)
       if (!user) throw Object.assign(new Error('账号不存在'), { status: 404 })
       user.settings = sanitizeModelSettings(req.body || {}, user.settings)
-      return user.settings
+      return user
     })
-    res.json({ settings: publicSettings(result) })
+    if (cachedLocalUser?.id === updatedUser.id) cachedLocalUser = updatedUser
+    req.user = updatedUser
+    res.json({ settings: publicSettings(updatedUser.settings) })
   } catch (error) {
     next(error)
   }

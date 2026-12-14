@@ -119,14 +119,95 @@ export const TUI_THINKING_BUDGETS = Object.freeze({
 
 export const THINKING_BUDGET_LEVELS = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 
+export const DEFAULT_CONTEXT_WINDOW = 200_000
+export const DEFAULT_COMPACTION_RESERVE_TOKENS = 32_768
+export const DEFAULT_AUTO_COMPACTION_SOFT_CAP_TOKENS = 200_000
+
 export const TUI_COMPACTION_DEFAULTS = Object.freeze({
   enabled: true,
   strategy: 'context-full',
   thresholdPercent: -1,
   thresholdTokens: -1,
   reserveTokens: null,
-  keepRecentTokens: 20000,
+  keepRecentTokens: 48_000,
 })
+
+export const TEMPERATURE_PRESETS = [
+  { value: 0.3, label: '严谨审稿', note: '逻辑稳健' },
+  { value: 0.7, label: '均衡续写', note: '推荐默认' },
+  { value: 1.0, label: '生动创意', note: '文风灵动' },
+]
+
+export const CONTEXT_WINDOW_PRESETS = [
+  { value: '', label: '自动' },
+  { value: 128000, label: '128K' },
+  { value: 200000, label: '200K' },
+  { value: 512000, label: '512K' },
+  { value: 1000000, label: '1M' },
+  { value: 2000000, label: '2M' },
+]
+
+export const COMPACTION_STRATEGY_PRESETS = [
+  {
+    id: 'balanced',
+    label: '智能均衡',
+    badge: '推荐',
+    description: '1M 模型默认在 200K 附近压缩，兼顾文风连贯、响应速度与 200K 费用甜点区',
+    patch: { enabled: true, strategy: 'context-full', thresholdTokens: -1, thresholdPercent: -1, reserveTokens: null, keepRecentTokens: 48000 },
+  },
+  {
+    id: 'long-1m',
+    label: '百万长记忆',
+    badge: '1M 推荐',
+    description: '约 400K 触发压缩并保留最近 96K 原文，适合整卷连贯创作与多章互校',
+    patch: { enabled: true, strategy: 'context-full', thresholdTokens: 400000, thresholdPercent: -1, reserveTokens: null, keepRecentTokens: 96000 },
+  },
+  {
+    id: 'full-window',
+    label: '全窗满载',
+    description: '按窗口 85% 触发（1M 即 850K），保留最近 128K 原文，最大化历史上下文',
+    patch: { enabled: true, strategy: 'context-full', thresholdTokens: -1, thresholdPercent: 85, reserveTokens: null, keepRecentTokens: 128000 },
+  },
+  {
+    id: 'economical',
+    label: '轻量省费',
+    description: '约 80K 触发压缩、保留最近 24K 原文，加快首字响应并降低日常润色成本',
+    patch: { enabled: true, strategy: 'context-full', thresholdTokens: 80000, thresholdPercent: -1, reserveTokens: null, keepRecentTokens: 24000 },
+  },
+]
+
+export const REVIEW_PLATFORM_OPTIONS = [
+  { value: '通用网文', label: '通用网文', note: '均衡节奏与可读性' },
+  { value: '番茄', label: '番茄', note: '强开篇钩子与快节奏' },
+  { value: '起点', label: '起点', note: '世界观厚度与长线布局' },
+  { value: '知乎盐言', label: '知乎盐言', note: '高密度冲突与反转张力' },
+]
+
+export function detectCompactionPresetId(compaction) {
+  if (!compaction || compaction.enabled === false || compaction.strategy === 'off') return 'manual'
+  const thresholdTokens = Number(compaction.thresholdTokens ?? -1)
+  const thresholdPercent = Number(compaction.thresholdPercent ?? -1)
+  const reserveTokens = compaction.reserveTokens ?? null
+  const keepRecentTokens = Number(compaction.keepRecentTokens ?? TUI_COMPACTION_DEFAULTS.keepRecentTokens)
+  const match = COMPACTION_STRATEGY_PRESETS.find(({ patch }) => (
+    patch.thresholdTokens === thresholdTokens
+    && patch.thresholdPercent === thresholdPercent
+    && patch.reserveTokens === reserveTokens
+    && patch.keepRecentTokens === keepRecentTokens
+  ))
+  return match ? match.id : 'custom'
+}
+
+export function formatChineseCharEstimate(tokens) {
+  const value = Math.max(0, Number(tokens) || 0)
+  const approxChars = Math.round(value * 0.55)
+  if (approxChars >= 10000) {
+    const wan = approxChars / 10000
+    return `约 ${wan >= 10 ? Math.round(wan) : wan.toFixed(1)} 万字`
+  }
+  if (approxChars >= 1000) return `约 ${(approxChars / 1000).toFixed(1)} 千字`
+  return `约 ${approxChars} 字`
+}
 
 export const MODEL_VENDOR_OPTIONS = [
   { id: 'openai', label: 'OpenAI', provider: 'openai', apiBaseUrl: '', description: '官方 API' },
@@ -162,7 +243,7 @@ export function artifactRailTab(application) {
 }
 
 export function resolveWebCompactionThreshold(contextWindow, compaction) {
-  const windowTokens = Math.max(2, Number(contextWindow) || 100000)
+  const windowTokens = Math.max(2, Number(contextWindow) || DEFAULT_CONTEXT_WINDOW)
   const fixed = Number(compaction?.thresholdTokens)
   if (fixed > 0) return Math.min(windowTokens - 1, Math.max(1, Math.floor(fixed)))
   const percent = Number(compaction?.thresholdPercent)
@@ -170,12 +251,16 @@ export function resolveWebCompactionThreshold(contextWindow, compaction) {
   const proportional = Math.max(1, Math.floor(windowTokens * 0.15))
   const explicitReserve = compaction?.reserveTokens
   const reserve = explicitReserve == null
-    ? Math.max(proportional, 16384)
+    ? Math.max(proportional, DEFAULT_COMPACTION_RESERVE_TOKENS)
     : Math.max(proportional, Number(explicitReserve) || 0)
   const effectiveReserve = (explicitReserve == null && reserve >= windowTokens - proportional) || reserve >= windowTokens
     ? proportional
     : reserve
-  return Math.max(0, Math.min(windowTokens - 1, windowTokens - effectiveReserve))
+  const windowThreshold = Math.max(0, Math.min(windowTokens - 1, windowTokens - effectiveReserve))
+  if (explicitReserve == null && windowThreshold > DEFAULT_AUTO_COMPACTION_SOFT_CAP_TOKENS) {
+    return DEFAULT_AUTO_COMPACTION_SOFT_CAP_TOKENS
+  }
+  return windowThreshold
 }
 
 export function reasoningOptionsForCapabilities(capabilities) {

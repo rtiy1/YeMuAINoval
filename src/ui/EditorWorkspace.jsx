@@ -5,6 +5,7 @@ import {
   BrainCircuit,
   Check,
   CheckSquare2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock3,
@@ -71,8 +72,11 @@ import {
 } from '../workspace-tree.mjs'
 import {
   ASSISTANT_NAME,
+  DEFAULT_CONTEXT_WINDOW,
   EDITOR_AGENT_COMMANDS_UI,
   LOCAL_AGENT_COMMANDS,
+  REVIEW_PLATFORM_OPTIONS,
+  TUI_COMPACTION_DEFAULTS,
   agentRunEffectiveStatus,
   agentRunNotificationKey,
   agentRunTokenUsage,
@@ -233,6 +237,7 @@ export function EditorWorkspace({
   const [openChapterIds, setOpenChapterIds] = useState([])
   const [styleMenuOpen, setStyleMenuOpen] = useState(false)
   const [moreToolsOpen, setMoreToolsOpen] = useState(false)
+  const [platformMenuOpen, setPlatformMenuOpen] = useState(false)
   const [editorBold, setEditorBold] = useState(false)
   const [editorItalic, setEditorItalic] = useState(false)
   const [speaking, setSpeaking] = useState(false)
@@ -244,8 +249,8 @@ export function EditorWorkspace({
   const [agentReasoningEffort, setAgentReasoningEffort] = useState('')
   const [agentModelCapabilities, setAgentModelCapabilities] = useState(null)
   const [agentModelCapabilitiesById, setAgentModelCapabilitiesById] = useState({})
-  const [agentContextWindow, setAgentContextWindow] = useState(100000)
-  const [agentCompaction, setAgentCompaction] = useState({ enabled: true, strategy: 'context-full', thresholdPercent: -1, thresholdTokens: -1, reserveTokens: null, keepRecentTokens: 20000 })
+  const [agentContextWindow, setAgentContextWindow] = useState(DEFAULT_CONTEXT_WINDOW)
+  const [agentCompaction, setAgentCompaction] = useState(() => ({ ...TUI_COMPACTION_DEFAULTS }))
   const [agentSettingSaving, setAgentSettingSaving] = useState(false)
   const [agentPickerOpen, setAgentPickerOpen] = useState(null)
 
@@ -283,6 +288,7 @@ export function EditorWorkspace({
   const agentControlsRef = useRef(null)
   const styleMenuRef = useRef(null)
   const moreToolsRef = useRef(null)
+  const platformMenuRef = useRef(null)
   const inlineTitleInputRef = useRef(null)
   const editorLayoutRef = useRef(null)
   const workspaceResizeRef = useRef(null)
@@ -323,8 +329,8 @@ export function EditorWorkspace({
       setAgentModel(settings?.model || '')
       setAgentReasoningEffort(settings?.reasoningEffort || '')
       setAgentModelCapabilities(settings?.modelCapabilities || null)
-      setAgentContextWindow(Math.max(100, Number(settings?.contextWindow) || 100000))
-      setAgentCompaction({ enabled: true, strategy: 'context-full', thresholdPercent: -1, thresholdTokens: -1, reserveTokens: null, keepRecentTokens: 20000, ...(settings?.compaction || {}) })
+      setAgentContextWindow(Math.max(100, Number(settings?.contextWindow) || DEFAULT_CONTEXT_WINDOW))
+      setAgentCompaction({ ...TUI_COMPACTION_DEFAULTS, ...(settings?.compaction || {}) })
       setAgentModels(Array.isArray(settings?.availableModels) ? settings.availableModels : [])
     }
     api.getSettings().then(({ settings }) => applyAgentSettings(settings)).catch(() => {})
@@ -369,6 +375,15 @@ export function EditorWorkspace({
     document.addEventListener('keydown', closeOnEscape)
     return () => { document.removeEventListener('mousedown', closeOnOutside); document.removeEventListener('keydown', closeOnEscape) }
   }, [moreToolsOpen])
+
+  useEffect(() => {
+    if (!platformMenuOpen) return undefined
+    const closeOnOutside = (e) => { if (!platformMenuRef.current?.contains(e.target)) setPlatformMenuOpen(false) }
+    const closeOnEscape = (e) => { if (e.key === 'Escape') setPlatformMenuOpen(false) }
+    document.addEventListener('mousedown', closeOnOutside)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => { document.removeEventListener('mousedown', closeOnOutside); document.removeEventListener('keydown', closeOnEscape) }
+  }, [platformMenuOpen])
 
   useEffect(() => {
     if (!agentPickerOpen) return undefined
@@ -1414,7 +1429,7 @@ export function EditorWorkspace({
       const threshold = resolveWebCompactionThreshold(agentContextWindow, agentCompaction)
       const state = agentCompaction.enabled !== false && agentCompaction.strategy !== 'off' ? 'Auto-compact on' : 'Auto-compact off'
       const summary = assistantThread?.contextSummary ? `${assistantThread.contextSummary.slice(0, 1200)}${assistantThread.contextSummary.length > 1200 ? '\n…' : ''}` : '尚未生成滚动摘要。'
-      appendLocalCommandResult(message, `${agentContextLabel}\n${state} · Context-full\n触发阈值：${compactTokenCount(threshold)} Tokens\n最近原文保留：${compactTokenCount(agentCompaction.keepRecentTokens || 20000)} Tokens\n已压缩：${assistantThread?.compactedTurnCount || 0} 轮\n\n${summary}`)
+      appendLocalCommandResult(message, `${agentContextLabel}\n${state} · Context-full\n触发阈值：${compactTokenCount(threshold)} Tokens\n最近原文保留：${compactTokenCount(agentCompaction.keepRecentTokens || TUI_COMPACTION_DEFAULTS.keepRecentTokens)} Tokens\n已压缩：${assistantThread?.compactedTurnCount || 0} 轮\n\n${summary}`)
       return true
     }
     if (command.name === 'compact') {
@@ -2223,9 +2238,39 @@ export function EditorWorkspace({
             <span className="toolbar-spacer" />
             {!activeWorkspaceFile && (
               <div className="skill-review-controls">
-                <select className="skill-platform-select" aria-label="审稿平台" value={reviewPlatform} onChange={(e) => onPlatformChange(e.target.value)}>
-                  <option>通用网文</option><option>番茄</option><option>起点</option><option>知乎盐言</option>
-                </select>
+                <div className="skill-platform-anchor" ref={platformMenuRef}>
+                  <button
+                    type="button"
+                    className={`skill-platform-select ${platformMenuOpen ? 'open' : ''}`}
+                    aria-label="审稿平台"
+                    aria-haspopup="listbox"
+                    aria-expanded={platformMenuOpen}
+                    onClick={() => { setStyleMenuOpen(false); setMoreToolsOpen(false); setPlatformMenuOpen((open) => !open) }}
+                  >
+                    <span>{reviewPlatform}</span>
+                    <ChevronDown size={13} className="skill-platform-chevron" />
+                  </button>
+                  {platformMenuOpen && (
+                    <div className="skill-platform-popover" role="listbox" aria-label="选择审稿平台">
+                      {REVIEW_PLATFORM_OPTIONS.map((option) => (
+                        <button
+                          type="button"
+                          role="option"
+                          key={option.value}
+                          aria-selected={reviewPlatform === option.value}
+                          className={reviewPlatform === option.value ? 'active' : ''}
+                          onClick={() => { onPlatformChange(option.value); setPlatformMenuOpen(false) }}
+                        >
+                          <span>
+                            <strong>{option.label}</strong>
+                            <small>{option.note}</small>
+                          </span>
+                          {reviewPlatform === option.value && <Check size={14} />}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
                 <button type="button" className="skill-deslop-button" disabled={deslopLoading || draftLoading} onClick={onDeslop} title="对当前正文去 AI 味">
                   {deslopLoading ? <LoaderCircle size={13} className="spin" /> : null}
                   <span>{deslopLoading ? '去味中' : '去 AI 味'}</span>
