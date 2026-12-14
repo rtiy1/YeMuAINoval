@@ -106,4 +106,13 @@ describe('desktop workspace layout styles', () => {
     expect(workspaceCss).toContain('.editor-page.chapter-hidden.assistant-hidden:not(.reading-mode) .editor-layout')
     expect(workspaceCss).not.toMatch(/grid-template-columns:[^;]*\b0(?:px)?\s+4[0-9]px/)
   })
+
+  test('applies unified Warm Paper & Ink tokens and rebuilt settings studio styles', async () => {
+    const workspaceCss = await Bun.file(new URL('./workspace.css', import.meta.url)).text()
+    expect(workspaceCss).toContain('--surface-app: #f2efe8')
+    expect(workspaceCss).toContain('--surface-raised: #fdfcf9')
+    expect(workspaceCss).toContain('--surface-app: #161513')
+    expect(workspaceCss).toContain('.settings-dialog.settings-studio-dialog')
+    expect(workspaceCss).toContain('.settings-studio-dialog .settings-vendor-picker')
+  })
 })

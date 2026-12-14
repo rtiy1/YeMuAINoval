@@ -2463,7 +2463,22 @@ function App() {
       {reviewOpen && reviewReport && <ReviewReport report={reviewReport} onClose={() => setReviewOpen(false)} />}
       {runnerOpen && runnerSkill && <SkillRunnerModal skill={runnerSkill} skills={skillCatalog} loading={runnerLoading} result={runnerResult} onClose={() => setRunnerOpen(false)} onRun={runSkill} draft={draft} initialMessage={runnerCommand} context={runnerContext} canApplyToDraft={activeSection === 'editor' && Boolean(currentProject?.id && activeChapterId != null)} onApplyOutput={applySkillOutput} smartCreateMode={runnerContext?.purpose === 'smart-create'} onUseSmartResult={(result) => { const proposal = parseSmartProposal(result); if (!proposal) { setToast('AI 结果缺少书名、题材、主线或章节大纲，请重新生成'); return } setSmartProposal(proposal); setRunnerOpen(false) }} />}
       {smartProposal && <SmartCreateModal proposal={smartProposal} loading={smartCreateLoading} onClose={() => !smartCreateLoading && setSmartProposal(null)} onCreate={createSmartProject} />}
-      {settingsCategory && <SettingsModal initialCategory={settingsCategory} preferences={editorPreferences} preferencesSaved={preferencesSaved} onPreferencesChange={updateEditorPreferences} onClose={() => setSettingsCategory(null)} onNotify={notify} />}
+      {settingsCategory && (
+        <SettingsModal
+          initialCategory={settingsCategory}
+          preferences={editorPreferences}
+          preferencesSaved={preferencesSaved}
+          onPreferencesChange={updateEditorPreferences}
+          writingAids={writingAids}
+          onWritingAidsChange={updateWritingAids}
+          workspaceRoot={workspaceInfo?.root || ''}
+          projectTitle={currentProject?.title || workspaceInfo?.meta?.title || ''}
+          onRevealWorkspace={() => void revealWorkspace()}
+          onSwitchWorkspace={() => { setSettingsCategory(null); void switchWorkspace() }}
+          onClose={() => setSettingsCategory(null)}
+          onNotify={notify}
+        />
+      )}
       {searchOpen && (
         <SearchModal
           workspaceRoot={workspaceInfo?.root || ''}
@@ -8196,60 +8211,338 @@ function settingsFormValue(settings = {}) {
   }
 }
 
-function AppearanceSettings({ preferences, preferencesSaved, onPreferencesChange }) {
+const SETTINGS_SECTIONS = [
+  { id: 'appearance', group: '常规', label: '外观与布局', description: '切换纸墨浅色与夜灯深色主题，调整三栏默认比例。', icon: Sun },
+  { id: 'writing', group: '常规', label: '写作体验', description: '调整正文字号、行距、暖纸护眼、段首缩进与单章字数目标。', icon: PenLine },
+  { id: 'model', group: 'AI 助手', label: '模型与 API', description: '配置模型供应商、API Key 与当前生效的模型连接。', icon: Bot },
+  { id: 'generation', group: 'AI 助手', label: '生成与上下文', description: '管理思考强度、采样温度、模型能力与长对话自动压缩。', icon: BrainCircuit },
+  { id: 'workspace', group: '工作区', label: '工作区与快捷键', description: '查看本地文件夹路径、自动保存机制与全局快捷键速查。', icon: Command },
+]
+
+function AppearanceSettingsPane({ preferences, preferencesSaved, onPreferencesChange }) {
   const themes = [
-    { value: 'system', label: '跟随系统', icon: Settings2 },
-    { value: 'light', label: '浅色', icon: Sun },
-    { value: 'dark', label: '深色', icon: Moon },
+    { value: 'system', label: '跟随系统', note: '随系统明暗自动切换', swatch: 'system', icon: Settings2 },
+    { value: 'light', label: '浅色纸墨', note: '宣纸微暖 · 松烟墨字', swatch: 'light', icon: Sun },
+    { value: 'dark', label: '深色夜灯', note: '温炭夜读 · 柔和护眼', swatch: 'dark', icon: Moon },
   ]
   const defaultWidths = DEFAULT_EDITOR_PREFERENCES.panelWidths
   const widthsAreDefault = preferences.panelWidths.chapter === defaultWidths.chapter && preferences.panelWidths.assistant === defaultWidths.assistant
 
-  return <div className="settings-pane settings-appearance-pane">
-    <p className={`settings-preference-status ${preferencesSaved ? '' : 'is-warning'}`} role="status">
-      {preferencesSaved
-        ? `修改立即生效，自动保存在${isDesktopShell() ? '当前设备' : '当前浏览器'}。`
-        : '修改已生效，但本地存储暂不可用；刷新后可能恢复之前的设置。'}
-    </p>
-    <section className="settings-section">
-      <div className="settings-section-heading"><div><h3>主题模式</h3><p>跟随系统会自动响应设备的深浅色变化。</p></div></div>
-      <div className="settings-choice-grid" role="group" aria-label="主题模式">
-        {themes.map(({ value, label, icon: Icon }) => <button type="button" key={value} className={preferences.theme === value ? 'active' : ''} aria-pressed={preferences.theme === value} onClick={() => onPreferencesChange({ theme: value })}><Icon size={17} /><strong>{label}</strong></button>)}
-      </div>
-    </section>
-    <section className="settings-section">
-      <div className="settings-section-heading"><div><h3>正文显示</h3><p>与编辑器工具栏同步，只改变显示，不修改正文内容。</p></div></div>
-      <div className="settings-editor-options">
-        <div className="settings-field"><span>正文字号</span><div className="settings-choice-grid" role="group" aria-label="正文字号">
-          {EDITOR_FONT_SIZES.map((option) => <button type="button" key={option.value} className={preferences.fontSize === option.value ? 'active' : ''} aria-pressed={preferences.fontSize === option.value} onClick={() => onPreferencesChange({ fontSize: option.value })}><strong>{option.label}</strong><small>{option.value} px</small></button>)}
-        </div></div>
-        <div className="settings-field"><span>正文行距</span><div className="settings-choice-grid" role="group" aria-label="正文行距">
-          {EDITOR_LINE_HEIGHTS.map((option) => <button type="button" key={option.value} className={preferences.lineHeight === option.value ? 'active' : ''} aria-pressed={preferences.lineHeight === option.value} onClick={() => onPreferencesChange({ lineHeight: option.value })}><strong>{option.label}</strong><small>{option.value} 倍</small></button>)}
-        </div></div>
-      </div>
-      <div className="settings-writing-preview" aria-label="正文样式预览"><small>正文预览</small><p style={{ fontSize: `${preferences.fontSize}px`, lineHeight: preferences.lineHeight }}>夜色落在窗边，故事从这一行开始。<br />让舒适的字号与行距，陪你写完下一章。</p></div>
-    </section>
-    <section className="settings-section">
-      <div className="settings-section-heading"><div><h3>面板宽度</h3><p>恢复章节栏和 AI 助手栏宽度，不改变正文或其他设置。</p></div></div>
-      <div className="settings-layout-summary"><span>章节栏 {preferences.panelWidths.chapter} px · AI 助手栏 {preferences.panelWidths.assistant} px</span><button type="button" className="secondary-button" disabled={widthsAreDefault} onClick={() => onPreferencesChange({ panelWidths: defaultWidths })}>恢复默认栏宽</button></div>
-    </section>
-  </div>
+  return (
+    <div className="settings-pane">
+      {!preferencesSaved && (
+        <p className="settings-preference-status is-warning" role="status">
+          修改已生效，但本地存储暂不可用；重启应用后可能恢复默认设置。
+        </p>
+      )}
+      <section className="settings-section">
+        <div className="settings-section-heading">
+          <div>
+            <h3>界面主题</h3>
+            <p>全站采用温润纸墨色系，明暗切换柔和不刺眼。</p>
+          </div>
+        </div>
+        <div className="settings-theme-cards" role="group" aria-label="界面主题">
+          {themes.map(({ value, label, note, swatch, icon: Icon }) => (
+            <button
+              type="button"
+              key={value}
+              className={`settings-theme-card ${preferences.theme === value ? 'active' : ''}`}
+              aria-pressed={preferences.theme === value}
+              onClick={() => onPreferencesChange({ theme: value })}
+            >
+              <span className={`settings-theme-swatch swatch-${swatch}`} aria-hidden="true">
+                <i className="swatch-rail" />
+                <i className="swatch-canvas" />
+                <i className="swatch-accent" />
+              </span>
+              <span className="settings-theme-card-meta">
+                <Icon size={15} />
+                <strong>{label}</strong>
+                {preferences.theme === value && <Check size={14} className="settings-theme-check" />}
+              </span>
+              <small>{note}</small>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="settings-section">
+        <div className="settings-section-heading">
+          <div>
+            <h3>工作台栏宽</h3>
+            <p>编辑器中可自由拖拽分隔线调整宽度，这里支持一键还原默认值。</p>
+          </div>
+        </div>
+        <div className="settings-layout-card">
+          <div className="settings-layout-metrics">
+            <div>
+              <small>左侧章节与资料栏</small>
+              <strong>{preferences.panelWidths.chapter} px</strong>
+            </div>
+            <div>
+              <small>右侧夜雨 AI 助手栏</small>
+              <strong>{preferences.panelWidths.assistant} px</strong>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="secondary-button"
+            disabled={widthsAreDefault}
+            onClick={() => onPreferencesChange({ panelWidths: defaultWidths })}
+          >
+            恢复默认栏宽
+          </button>
+        </div>
+      </section>
+    </div>
+  )
 }
 
-function SettingsModal({ initialCategory = 'appearance', preferences, preferencesSaved, onPreferencesChange, onClose, onNotify }) {
+function WritingExperiencePane({ preferences, onPreferencesChange, writingAids, onWritingAidsChange }) {
+  const aids = writingAids || { paragraphIndent: false, paperTone: 'clean', chapterTargetWords: 2000 }
+  const targetWords = Number(aids.chapterTargetWords) || 0
+
+  return (
+    <div className="settings-pane">
+      <section className="settings-section">
+        <div className="settings-section-heading">
+          <div>
+            <h3>字号与行距</h3>
+            <p>与编辑器工具栏「T」设置实时同步，只调整阅读观感，不改写 Markdown 原文。</p>
+          </div>
+        </div>
+        <div className="settings-editor-options">
+          <div className="settings-field">
+            <span>正文字号</span>
+            <div className="settings-choice-grid" role="group" aria-label="正文字号">
+              {EDITOR_FONT_SIZES.map((option) => (
+                <button
+                  type="button"
+                  key={option.value}
+                  className={preferences.fontSize === option.value ? 'active' : ''}
+                  aria-pressed={preferences.fontSize === option.value}
+                  onClick={() => onPreferencesChange({ fontSize: option.value })}
+                >
+                  <strong>{option.label}</strong>
+                  <small>{option.value} px</small>
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="settings-field">
+            <span>正文行距</span>
+            <div className="settings-choice-grid" role="group" aria-label="正文行距">
+              {EDITOR_LINE_HEIGHTS.map((option) => (
+                <button
+                  type="button"
+                  key={option.value}
+                  className={preferences.lineHeight === option.value ? 'active' : ''}
+                  aria-pressed={preferences.lineHeight === option.value}
+                  onClick={() => onPreferencesChange({ lineHeight: option.value })}
+                >
+                  <strong>{option.label}</strong>
+                  <small>{option.value} 倍</small>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {onWritingAidsChange && (
+        <section className="settings-section">
+          <div className="settings-section-heading">
+            <div>
+              <h3>纸面与排版辅助</h3>
+              <p>面向长时间中文创作的护眼纸色、首行缩进与单章目标进度。</p>
+            </div>
+          </div>
+          <div className="settings-editor-options">
+            <div className="settings-field">
+              <span>纸张色调</span>
+              <div className="settings-choice-grid two-col" role="group" aria-label="纸张色调">
+                {PAPER_TONES.map((tone) => (
+                  <button
+                    type="button"
+                    key={tone.value}
+                    className={aids.paperTone === tone.value ? 'active' : ''}
+                    aria-pressed={aids.paperTone === tone.value}
+                    onClick={() => onWritingAidsChange({ paperTone: tone.value })}
+                  >
+                    <strong>{tone.label}</strong>
+                    <small>{tone.value === 'warm' ? '柔暖宣纸底色' : '清爽生宣亮白'}</small>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="settings-field">
+              <span>段落首行缩进</span>
+              <div className="settings-choice-grid two-col" role="group" aria-label="段落首行缩进">
+                <button
+                  type="button"
+                  className={!aids.paragraphIndent ? 'active' : ''}
+                  aria-pressed={!aids.paragraphIndent}
+                  onClick={() => onWritingAidsChange({ paragraphIndent: false })}
+                >
+                  <strong>齐头排版</strong>
+                  <small>现代 Markdown 风格</small>
+                </button>
+                <button
+                  type="button"
+                  className={aids.paragraphIndent ? 'active' : ''}
+                  aria-pressed={aids.paragraphIndent}
+                  onClick={() => onWritingAidsChange({ paragraphIndent: true })}
+                >
+                  <strong>首行缩进 2 字</strong>
+                  <small>传统中文书稿排式</small>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="settings-field settings-target-field">
+            <span>单章目标字数</span>
+            <div className="settings-target-pills" role="group" aria-label="单章目标字数">
+              {CHAPTER_TARGET_WORD_OPTIONS.map((value) => (
+                <button
+                  type="button"
+                  key={value}
+                  className={targetWords === value ? 'active' : ''}
+                  aria-pressed={targetWords === value}
+                  onClick={() => onWritingAidsChange({ chapterTargetWords: value })}
+                >
+                  {value === 0 ? '关闭进度条' : `${value.toLocaleString()} 字`}
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      <section className="settings-section">
+        <div className="settings-section-heading">
+          <div>
+            <h3>实时纸面预览</h3>
+            <p>即时反映当前字号、行距、纸张色调与段首缩进效果。</p>
+          </div>
+        </div>
+        <div
+          className={`settings-writing-preview ${aids.paperTone === 'warm' ? 'paper-warm' : ''}`}
+          aria-label="正文样式预览"
+        >
+          <span className="settings-preview-chapter">第 1 章 · 雨落码头</span>
+          <p
+            className={aids.paragraphIndent ? 'indent-paragraphs' : undefined}
+            style={{ fontSize: `${preferences.fontSize}px`, lineHeight: preferences.lineHeight }}
+          >
+            {'夜色落在窗边，远处的灯塔缓缓扫过潮湿的石堤，故事从这一行开始。\n让温润的纸面与舒适的节奏，陪你安静写完下一章。'}
+          </p>
+        </div>
+      </section>
+    </div>
+  )
+}
+
+function WorkspaceShortcutsPane({ workspaceRoot = '', projectTitle = '', onRevealWorkspace, onSwitchWorkspace }) {
+  const desktop = isDesktopShell()
+  const shortcuts = [
+    { label: '打开命令面板 / 全局搜索', keys: formatShortcut('k') },
+    { label: '保存当前章节或本地文件', keys: formatShortcut('s') },
+    { label: '折叠 / 展开左侧导航条', keys: formatShortcut('b') },
+    { label: '打开或切换作品工作区', keys: formatShortcut('o') },
+    ...(desktop ? [{ label: '新建作品工作区', keys: formatShortcut('n', { shift: true }) }] : []),
+    { label: '正文撤销', keys: formatShortcut('z') },
+    { label: '正文重做', keys: formatShortcut('z', { shift: true }) },
+    ...(desktop ? [{ label: '重新加载界面', keys: formatShortcut('r') }] : []),
+  ]
+
+  return (
+    <div className="settings-pane">
+      <section className="settings-section">
+        <div className="settings-section-heading">
+          <div>
+            <h3>当前本地工作区</h3>
+            <p>一文件夹一本书，正文与设定直接以纯文本 Markdown 存于磁盘，可随时用其他工具同步或备份。</p>
+          </div>
+        </div>
+        <div className="settings-workspace-card">
+          <div className="settings-workspace-row">
+            <span className="settings-workspace-badge" aria-hidden="true">{(projectTitle || '叙').slice(0, 1)}</span>
+            <div className="settings-workspace-copy">
+              <strong>{projectTitle || '未命名工作区'}</strong>
+              <code>{workspaceRoot || '浏览器模式'}</code>
+            </div>
+          </div>
+          <div className="settings-workspace-actions">
+            {desktop && workspaceRoot && (
+              <button type="button" className="secondary-button" onClick={onRevealWorkspace}>
+                <FolderTree size={15} />
+                在文件管理器中打开
+              </button>
+            )}
+            <button type="button" className="secondary-button" onClick={onSwitchWorkspace}>
+              <FolderOpen size={15} />
+              切换工作区
+            </button>
+          </div>
+          <div className="settings-workspace-notes">
+            <span><Check size={13} />正文与本地文件改动后约 1 秒自动落盘</span>
+            <span><History size={13} />每次保存自动在 <code>.yemu/history/</code> 保留历史快照</span>
+          </div>
+        </div>
+      </section>
+
+      <section className="settings-section">
+        <div className="settings-section-heading">
+          <div>
+            <h3>全局快捷键</h3>
+            <p>已根据当前操作系统（{isMacPlatform() ? 'macOS' : 'Windows / Linux'}）自动适配快捷键。</p>
+          </div>
+        </div>
+        <div className="settings-shortcut-list" role="list">
+          {shortcuts.map((item) => (
+            <div className="settings-shortcut-row" role="listitem" key={item.label}>
+              <span>{item.label}</span>
+              <kbd>{item.keys}</kbd>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  )
+}
+
+function SettingsModal({
+  initialCategory = 'appearance',
+  preferences,
+  preferencesSaved,
+  onPreferencesChange,
+  writingAids,
+  onWritingAidsChange,
+  workspaceRoot = '',
+  projectTitle = '',
+  onRevealWorkspace,
+  onSwitchWorkspace,
+  onClose,
+  onNotify,
+}) {
+  const validInitial = SETTINGS_SECTIONS.some((section) => section.id === initialCategory) ? initialCategory : 'appearance'
   const [settings, setSettings] = useState(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [modelList, setModelList] = useState([])
+  const [modelPickerOpen, setModelPickerOpen] = useState(false)
+  const [showApiKey, setShowApiKey] = useState(false)
   const [modelCapabilities, setModelCapabilities] = useState(null)
   const [modelCapabilitiesById, setModelCapabilitiesById] = useState({})
   const [fetchingModels, setFetchingModels] = useState(false)
-  const [activePane, setActivePane] = useState('connection')
-  const [activeCategory, setActiveCategory] = useState(initialCategory)
+  const [activeSection, setActiveSection] = useState(validInitial)
   const [connectionStatus, setConnectionStatus] = useState('idle')
   const [loadError, setLoadError] = useState('')
   const [loadVersion, setLoadVersion] = useState(0)
   const [form, setForm] = useState(() => settingsFormValue())
+  const modelPickerRef = useRef(null)
 
   useEffect(() => {
     let mounted = true
@@ -8268,7 +8561,32 @@ function SettingsModal({ initialCategory = 'appearance', preferences, preference
     return () => { mounted = false }
   }, [loadVersion])
 
+  useEffect(() => {
+    function handleKeyDown(event) {
+      if (event.key !== 'Escape') return
+      if (modelPickerOpen) {
+        event.stopPropagation()
+        setModelPickerOpen(false)
+      } else {
+        onClose()
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [modelPickerOpen, onClose])
+
+  useEffect(() => {
+    if (!modelPickerOpen) return undefined
+    function handleOutside(event) {
+      if (!modelPickerRef.current?.contains(event.target)) setModelPickerOpen(false)
+    }
+    document.addEventListener('mousedown', handleOutside)
+    return () => document.removeEventListener('mousedown', handleOutside)
+  }, [modelPickerOpen])
+
   const selectedProfile = form.modelProfiles.find((profile) => profile.id === form.activeModelProfileId) || form.modelProfiles[0]
+  const currentSectionMeta = SETTINGS_SECTIONS.find((section) => section.id === activeSection) || SETTINGS_SECTIONS[0]
+  const isModelSection = activeSection === 'model' || activeSection === 'generation'
 
   async function handleSave(event) {
     event.preventDefault()
@@ -8342,11 +8660,13 @@ function SettingsModal({ initialCategory = 'appearance', preferences, preference
         apiKey: selectedProfile.apiKey,
         clearApiKey: selectedProfile.clearApiKey,
       })
-      setModelList(response.models || [])
+      const fetched = response.models || []
+      setModelList(fetched)
       setModelCapabilitiesById(response.modelCapabilities || {})
       setModelCapabilities(response.modelCapabilities?.[selectedProfile.model] || modelCapabilities)
       setConnectionStatus('connected')
-      if (!(response.models || []).length) onNotify('连接成功，但接口没有返回可用模型')
+      if (fetched.length) setModelPickerOpen(true)
+      else onNotify('连接成功，但接口没有返回可用模型')
     } catch (error) {
       setConnectionStatus('error')
       onNotify(error.message || '获取模型列表失败')
@@ -8374,6 +8694,7 @@ function SettingsModal({ initialCategory = 'appearance', preferences, preference
     if (['provider', 'apiBaseUrl', 'apiKey'].includes(field)) {
       setConnectionStatus('idle')
       setModelList([])
+      setModelPickerOpen(false)
       setModelCapabilities(null)
       setModelCapabilitiesById({})
     }
@@ -8395,6 +8716,8 @@ function SettingsModal({ initialCategory = 'appearance', preferences, preference
   function selectProfile(profileId) {
     setForm((current) => ({ ...current, activeModelProfileId: profileId }))
     setModelList([])
+    setModelPickerOpen(false)
+    setShowApiKey(false)
     setModelCapabilitiesById({})
     setModelCapabilities(settings?.activeModelProfileId === profileId ? settings.modelCapabilities || null : null)
     setConnectionStatus('idle')
@@ -8410,6 +8733,8 @@ function SettingsModal({ initialCategory = 'appearance', preferences, preference
       return { ...current, modelProfiles: [...current.modelProfiles, profile], activeModelProfileId: profile.id }
     })
     setModelList([])
+    setModelPickerOpen(false)
+    setShowApiKey(false)
     setModelCapabilities(null)
     setModelCapabilitiesById({})
     setConnectionStatus('idle')
@@ -8428,6 +8753,8 @@ function SettingsModal({ initialCategory = 'appearance', preferences, preference
       return { ...current, modelProfiles, activeModelProfileId: next.id }
     })
     setModelList([])
+    setModelPickerOpen(false)
+    setShowApiKey(false)
     setModelCapabilities(null)
     setModelCapabilitiesById({})
     setConnectionStatus('idle')
@@ -8441,6 +8768,7 @@ function SettingsModal({ initialCategory = 'appearance', preferences, preference
       return { ...profile, vendor: option.id, provider: option.provider, apiBaseUrl: option.apiBaseUrl }
     }) }))
     setModelList([])
+    setModelPickerOpen(false)
     setModelCapabilities(null)
     setModelCapabilitiesById({})
     setConnectionStatus('idle')
@@ -8453,222 +8781,438 @@ function SettingsModal({ initialCategory = 'appearance', preferences, preference
     setConnectionStatus('idle')
   }
 
-  const apiKeyPlaceholder = selectedProfile.apiKeyMask ? `已配置 ${selectedProfile.apiKeyMask}，留空不修改` : '输入 API Key'
+  const apiKeyPlaceholder = selectedProfile.apiKeyMask ? `已保存 ${selectedProfile.apiKeyMask}，留空保持不变` : '粘贴你的 API Key（如 sk-...）'
   const connectionCopy = {
-    idle: selectedProfile.apiKeyMask || selectedProfile.apiKey ? '凭据已填写' : '等待配置',
-    testing: '正在连接',
+    idle: selectedProfile.apiKeyMask || selectedProfile.apiKey ? '密钥已配置' : '尚未配置密钥',
+    testing: '正在测试连接…',
     connected: `连接正常${modelList.length ? ` · ${modelList.length} 个模型` : ''}`,
-    error: '连接失败',
+    error: '连接测试失败',
   }[connectionStatus]
   const effectiveContextWindow = Number(selectedProfile.contextWindow) || Number(modelCapabilities?.contextWindow) || 100000
   const compactionThreshold = resolveWebCompactionThreshold(effectiveContextWindow, form.compaction)
   const availableReasoningOptions = reasoningOptionsForCapabilities(modelCapabilities)
   const explicitReasoning = selectedProfile.reasoningEffort && selectedProfile.reasoningEffort !== 'off'
+  const temperaturePercent = `${Math.min(100, Math.max(0, (Number(selectedProfile.temperature) / 2) * 100))}%`
+  const filteredModels = useMemo(() => {
+    const q = String(selectedProfile.model || '').trim().toLowerCase()
+    if (!q) return modelList.slice(0, 60)
+    return modelList.filter((model) => model.toLowerCase().includes(q)).slice(0, 60)
+  }, [modelList, selectedProfile.model])
+  const navGroups = ['常规', 'AI 助手', '工作区']
 
-  return <div className="modal-backdrop settings-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-    <div className="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-      <header className="settings-header">
-        <div className="settings-title-group">
-          <div className="settings-title-icon"><Settings2 size={18} /></div>
-          <div>
-            <h2 id="settings-title">设置</h2>
-            <p className="settings-subtitle">调整写作外观，管理模型连接与生成参数。</p>
+  return (
+    <div className="modal-backdrop settings-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+      <div className="settings-dialog settings-studio-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <div className="settings-layout settings-studio-layout">
+          <aside className="settings-nav settings-studio-nav" aria-label="设置导航">
+            <div className="settings-nav-brand">
+              <span className="settings-nav-brand-icon" aria-hidden="true"><Settings2 size={16} /></span>
+              <div>
+                <h2 id="settings-title">设置</h2>
+                <small>叙事工坊偏好中心</small>
+              </div>
+            </div>
+
+            <div className="settings-nav-groups">
+              {navGroups.map((groupName) => (
+                <div className="settings-nav-group" key={groupName}>
+                  <span className="settings-nav-group-label">{groupName}</span>
+                  {SETTINGS_SECTIONS.filter((section) => section.group === groupName).map(({ id, label, icon: Icon }) => (
+                    <button
+                      type="button"
+                      key={id}
+                      className={`settings-nav-item ${activeSection === id ? 'active' : ''}`}
+                      aria-current={activeSection === id ? 'page' : undefined}
+                      onClick={() => setActiveSection(id)}
+                    >
+                      <Icon size={16} strokeWidth={1.8} />
+                      <span>{label}</span>
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </div>
+
+            {!loading && !loadError && (
+              <div className={`settings-connection-state ${connectionStatus}`}>
+                <span aria-hidden="true" />
+                <div>
+                  <strong>{connectionCopy}</strong>
+                  <small>API Key 仅在本机加密保存</small>
+                </div>
+              </div>
+            )}
+          </aside>
+
+          <div className="settings-content">
+            <header className="settings-pane-header">
+              <div>
+                <h3>{currentSectionMeta.label}</h3>
+                <p>{currentSectionMeta.description}</p>
+              </div>
+              <button type="button" className="icon-button" aria-label="关闭设置" title="关闭 (Esc)" onClick={onClose}>
+                <X size={18} />
+              </button>
+            </header>
+
+            {activeSection === 'appearance' ? (
+              <AppearanceSettingsPane
+                preferences={preferences}
+                preferencesSaved={preferencesSaved}
+                onPreferencesChange={onPreferencesChange}
+              />
+            ) : activeSection === 'writing' ? (
+              <WritingExperiencePane
+                preferences={preferences}
+                onPreferencesChange={onPreferencesChange}
+                writingAids={writingAids}
+                onWritingAidsChange={onWritingAidsChange}
+              />
+            ) : activeSection === 'workspace' ? (
+              <WorkspaceShortcutsPane
+                workspaceRoot={workspaceRoot}
+                projectTitle={projectTitle}
+                onRevealWorkspace={onRevealWorkspace}
+                onSwitchWorkspace={onSwitchWorkspace}
+              />
+            ) : loading ? (
+              <div className="settings-loading"><LoaderCircle size={20} className="spin" /><span>正在读取模型设置…</span></div>
+            ) : loadError ? (
+              <div className="settings-load-error" role="alert"><Info size={22} /><p>{loadError}</p><button type="button" className="secondary-button" onClick={() => setLoadVersion((current) => current + 1)}>重新读取</button></div>
+            ) : (
+              <form id="model-settings-form" className="settings-form" onSubmit={handleSave}>
+                <div className="settings-pane">
+                  {activeSection === 'model' ? (
+                    <>
+                      <section className="settings-section">
+                        <div className="settings-section-heading">
+                          <div>
+                            <h3>供应商与接入配置</h3>
+                            <p>选择常用供应商或自定义兼容代理，填写 API Key 后点击「测试连接」自动拉取可用模型。</p>
+                          </div>
+                        </div>
+
+                        <div className="settings-connection-fields">
+                          <div className="settings-field">
+                            <span>模型供应商</span>
+                            <div className="settings-vendor-picker">
+                              {MODEL_VENDOR_OPTIONS.map((option) => (
+                                <button
+                                  type="button"
+                                  key={option.id}
+                                  className={selectedProfile.vendor === option.id ? 'active' : ''}
+                                  onClick={() => updateVendor(option.id)}
+                                >
+                                  <strong>{option.label}</strong>
+                                  <small>{option.description}</small>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          {selectedProfile.vendor === 'custom' && (
+                            <div className="settings-provider-picker settings-protocol-picker">
+                              <button type="button" className={selectedProfile.provider === 'openai' ? 'active' : ''} onClick={() => updateField('provider', 'openai')}>
+                                <Bot size={17} />
+                                <span><strong>OpenAI 兼容协议</strong><small>Chat Completions 接口（大多数中转站）</small></span>
+                                <Check size={15} />
+                              </button>
+                              <button type="button" className={selectedProfile.provider === 'anthropic' ? 'active' : ''} onClick={() => updateField('provider', 'anthropic')}>
+                                <Sparkles size={17} />
+                                <span><strong>Anthropic 协议</strong><small>Claude Messages 原生接口</small></span>
+                                <Check size={15} />
+                              </button>
+                            </div>
+                          )}
+
+                          <div className="settings-field-pair">
+                            <label className="settings-field">
+                              <span>连接名称</span>
+                              <input type="text" maxLength="60" value={selectedProfile.name} onChange={(event) => updateField('name', event.target.value)} placeholder="例如：DeepSeek 写作主力" />
+                            </label>
+                            <label className="settings-field">
+                              <span>API Base URL</span>
+                              <input type="url" value={selectedProfile.apiBaseUrl} onChange={(e) => updateField('apiBaseUrl', e.target.value)} placeholder={selectedProfile.provider === 'anthropic' ? 'https://api.anthropic.com/v1' : 'https://api.openai.com/v1'} />
+                            </label>
+                          </div>
+
+                          <div className="settings-field">
+                            <div className="settings-field-label-row">
+                              <span>API Key</span>
+                              {selectedProfile.apiKeyMask && (
+                                <button type="button" className="settings-clear-key" onClick={clearSelectedApiKey}>清除已保存密钥</button>
+                              )}
+                            </div>
+                            <div className="settings-secret-wrap">
+                              <input
+                                type={showApiKey ? 'text' : 'password'}
+                                value={selectedProfile.apiKey}
+                                onChange={(e) => { updateField('apiKey', e.target.value); updateField('clearApiKey', false) }}
+                                placeholder={apiKeyPlaceholder}
+                                autoComplete="new-password"
+                              />
+                              <button
+                                type="button"
+                                className="settings-secret-toggle"
+                                aria-label={showApiKey ? '隐藏 API Key' : '显示 API Key'}
+                                title={showApiKey ? '隐藏密钥' : '显示密钥'}
+                                onClick={() => setShowApiKey((visible) => !visible)}
+                              >
+                                {showApiKey ? <EyeOff size={15} /> : <Eye size={15} />}
+                              </button>
+                            </div>
+                            <small>{selectedProfile.apiKeyMask ? `当前已保存 ${selectedProfile.apiKeyMask}，留空则继续使用原密钥。` : '仅保存在本地数据目录中，不会上传到任何第三方服务器。'}</small>
+                          </div>
+
+                          <div className="settings-model-row">
+                            <div className="settings-field settings-model-field" ref={modelPickerRef}>
+                              <span>默认模型</span>
+                              <div className="settings-model-input-wrap">
+                                <input
+                                  type="text"
+                                  value={selectedProfile.model}
+                                  onFocus={() => { if (modelList.length) setModelPickerOpen(true) }}
+                                  onChange={(e) => { updateField('model', e.target.value); if (modelList.length) setModelPickerOpen(true) }}
+                                  placeholder={selectedProfile.provider === 'anthropic' ? '输入或选择 Claude 模型名' : '输入或选择模型名'}
+                                />
+                                {modelList.length > 0 && (
+                                  <button
+                                    type="button"
+                                    className="settings-model-dropdown-btn"
+                                    aria-label="展开可用模型列表"
+                                    aria-expanded={modelPickerOpen}
+                                    onClick={() => setModelPickerOpen((open) => !open)}
+                                  >
+                                    <ChevronDown size={15} />
+                                  </button>
+                                )}
+                                {modelPickerOpen && filteredModels.length > 0 && (
+                                  <div className="settings-model-popover" role="listbox" aria-label="可用模型列表">
+                                    {filteredModels.map((model) => (
+                                      <button
+                                        type="button"
+                                        role="option"
+                                        aria-selected={selectedProfile.model === model}
+                                        className={selectedProfile.model === model ? 'selected' : ''}
+                                        key={model}
+                                        onClick={() => { updateField('model', model); setModelPickerOpen(false) }}
+                                      >
+                                        <span>{model}</span>
+                                        {selectedProfile.model === model && <Check size={14} />}
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                              <small>可手动填写，或点击右侧「测试连接」后从列表点选。</small>
+                            </div>
+                            <button type="button" className={`settings-fetch-models ${connectionStatus === 'connected' ? 'success' : ''}`} disabled={fetchingModels} onClick={handleFetchModels}>
+                              {fetchingModels ? <LoaderCircle size={15} className="spin" /> : connectionStatus === 'connected' ? <Check size={15} /> : <Zap size={15} />}
+                              <span>{fetchingModels ? '连接中…' : connectionStatus === 'connected' ? '重新测试' : '测试连接'}</span>
+                            </button>
+                          </div>
+                        </div>
+                      </section>
+
+                      <section className="settings-section">
+                        <div className="settings-section-heading">
+                          <div>
+                            <h3>已保存的连接方案</h3>
+                            <p>支持保存多组 API 配置（如日常续写 + 长文审稿），随时切换。</p>
+                          </div>
+                          <div className="settings-profile-header-actions">
+                            <button type="button" className="settings-inline-action" disabled={form.modelProfiles.length >= 12} onClick={() => addProfile(selectedProfile)}>
+                              <Copy size={13} />复制当前
+                            </button>
+                            <button type="button" className="settings-inline-action danger" disabled={form.modelProfiles.length <= 1} onClick={removeSelectedProfile}>
+                              <Trash2 size={13} />删除
+                            </button>
+                            <button type="button" className="settings-add-profile" disabled={form.modelProfiles.length >= 12} onClick={() => addProfile()}>
+                              <Plus size={14} />新增方案
+                            </button>
+                          </div>
+                        </div>
+                        <div className="settings-profile-list">
+                          {form.modelProfiles.map((profile) => (
+                            <button
+                              type="button"
+                              key={profile.id}
+                              className={`settings-profile-card ${profile.id === form.activeModelProfileId ? 'active' : ''}`}
+                              onClick={() => selectProfile(profile.id)}
+                            >
+                              <span className="settings-profile-icon">{profile.provider === 'anthropic' ? <Sparkles size={15} /> : <Bot size={15} />}</span>
+                              <span className="settings-profile-copy">
+                                <strong>{profile.name || '未命名连接'}</strong>
+                                <small>{profile.model || MODEL_VENDOR_OPTIONS.find((item) => item.id === profile.vendor)?.label || '未指定模型'} · {profile.apiKeyMask || profile.apiKey ? '已配密钥' : '未配密钥'}</small>
+                              </span>
+                              <span className="settings-profile-state">{profile.id === settings?.activeModelProfileId ? '使用中' : profile.id === form.activeModelProfileId ? '已选中' : ''}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </section>
+                    </>
+                  ) : (
+                    <>
+                      <section className="settings-section">
+                        <div className="settings-section-heading">
+                          <div>
+                            <h3>推理与生成风格</h3>
+                            <p>模型不支持某项参数时，服务端会自动兼容忽略。</p>
+                          </div>
+                        </div>
+                        <div className="settings-connection-fields">
+                          <label className="settings-field">
+                            <span>思考强度</span>
+                            <div className="settings-select-wrap">
+                              <BrainCircuit size={16} />
+                              <select value={selectedProfile.reasoningEffort} onChange={(e) => updateField('reasoningEffort', e.target.value)}>
+                                {availableReasoningOptions.map((option) => (
+                                  <option key={option.value || 'auto'} value={option.value}>
+                                    {option.label}{option.value === '' ? '（模型默认）' : ` — ${option.description}`}
+                                  </option>
+                                ))}
+                              </select>
+                              <ChevronDown size={14} />
+                            </div>
+                            <small>{modelCapabilities?.reasoning === false ? '当前模型不支持可控思考。' : '仅展示当前模型支持的思考档位；档位越高，深度推理耗时越长。'}</small>
+                          </label>
+
+                          <label className="settings-field">
+                            <div className="settings-field-label-row">
+                              <span>采样温度</span>
+                              <strong className="settings-temp-value">{Number(selectedProfile.temperature).toFixed(1)}</strong>
+                            </div>
+                            <input
+                              type="range"
+                              min="0"
+                              max="2"
+                              step="0.1"
+                              value={selectedProfile.temperature}
+                              onChange={(e) => updateField('temperature', Number(e.target.value))}
+                              className="settings-slider"
+                              style={{ '--slider-progress': temperaturePercent }}
+                              disabled={explicitReasoning}
+                            />
+                            <div className="settings-range-labels"><span>0.0 严谨稳定</span><span>0.7 平衡自然</span><span>2.0 发散创意</span></div>
+                            <small>{explicitReasoning ? '已启用思考强度，当前模型会自动忽略采样温度。' : '写小说推荐 0.7 – 1.0，审稿或大纲整理推荐 0.3 – 0.6。'}</small>
+                          </label>
+                        </div>
+                      </section>
+
+                      <section className="settings-section">
+                        <div className="settings-section-heading">
+                          <div>
+                            <h3>上下文自动压缩</h3>
+                            <p>长篇对话接近模型窗口上限时，将较早对话整理成摘要，持续保持连贯。</p>
+                          </div>
+                          <strong className="settings-threshold-preview">约 {compactTokenCount(compactionThreshold)} 触发</strong>
+                        </div>
+                        <div className="settings-provider-picker">
+                          <button type="button" className={form.compaction.enabled && form.compaction.strategy !== 'off' ? 'active' : ''} onClick={() => setForm((current) => ({ ...current, compaction: { ...current.compaction, enabled: true, strategy: 'context-full' } }))}>
+                            <Archive size={17} />
+                            <span><strong>自动维护</strong><small>推荐，长对话自动摘要不中断</small></span>
+                            <Check size={15} />
+                          </button>
+                          <button type="button" className={!form.compaction.enabled || form.compaction.strategy === 'off' ? 'active' : ''} onClick={() => setForm((current) => ({ ...current, compaction: { ...current.compaction, enabled: false, strategy: 'off' } }))}>
+                            <X size={17} />
+                            <span><strong>手动控制</strong><small>仅在输入 /compact 时压缩</small></span>
+                            <Check size={15} />
+                          </button>
+                        </div>
+                        <small className="settings-context-note">压缩只整理较早对话，最近内容保持原文；磁盘中的章节与设定文件不会被改动。</small>
+                      </section>
+
+                      <section className="settings-section settings-capability-section">
+                        <div className="settings-section-heading">
+                          <div>
+                            <h3>当前模型能力与高级覆盖</h3>
+                            <p>默认自动从模型目录识别，普通写作无需手动干预。</p>
+                          </div>
+                        </div>
+                        <div className="settings-capability-strip">
+                          <span><small>上下文窗口</small><strong>{compactTokenCount(modelCapabilities?.contextWindow || effectiveContextWindow)}</strong></span>
+                          <span><small>最大输出</small><strong>{compactTokenCount(modelCapabilities?.maxTokens || 16384)}</strong></span>
+                          <span><small>可控思考</small><strong>{modelCapabilities?.reasoning === false ? '不支持' : modelCapabilities?.reasoning === true ? '支持' : '自动识别'}</strong></span>
+                        </div>
+                        <details className="settings-advanced">
+                          <summary>展开高级覆盖与压缩阈值参数</summary>
+                          <div className="settings-advanced-body">
+                            <label className="settings-field">
+                              <span>上下文窗口覆盖</span>
+                              <input type="number" min="100" max="2000000" step="1" value={selectedProfile.contextWindow} placeholder={modelCapabilities?.contextWindow ? `自动 · ${modelCapabilities.contextWindow}` : '自动识别'} onChange={(e) => updateField('contextWindow', e.target.value === '' ? '' : Number(e.target.value))} />
+                              <small>留空即使用自动识别值；仅在私有代理目录不准确时填写。</small>
+                            </label>
+                            <div className="settings-number-row settings-advanced-grid">
+                              <label className="settings-field">
+                                <span>固定触发 Tokens</span>
+                                <input type="number" min="-1" max="2000000" step="1" value={form.compaction.thresholdTokens} onChange={(event) => updateCompaction('thresholdTokens', Number(event.target.value))} />
+                                <small>-1 表示自动计算</small>
+                              </label>
+                              <label className="settings-field">
+                                <span>触发比例 %</span>
+                                <input type="number" min="-1" max="99" step="1" value={form.compaction.thresholdPercent} onChange={(event) => updateCompaction('thresholdPercent', Number(event.target.value))} />
+                                <small>-1 表示自动计算</small>
+                              </label>
+                              <label className="settings-field">
+                                <span>预留 Tokens</span>
+                                <input type="number" min="0" max="2000000" step="1" value={form.compaction.reserveTokens ?? ''} placeholder="自动 · 16384" onChange={(event) => updateCompaction('reserveTokens', event.target.value === '' ? null : Number(event.target.value))} />
+                                <small>为回答与工具结果预留</small>
+                              </label>
+                              <label className="settings-field">
+                                <span>保留最近 Tokens</span>
+                                <input type="number" min="1" max="2000000" step="1" value={form.compaction.keepRecentTokens} onChange={(event) => updateCompaction('keepRecentTokens', Number(event.target.value))} />
+                                <small>最近原文不进入摘要</small>
+                              </label>
+                            </div>
+                            <div className="settings-thinking-budgets">
+                              <div className="settings-thinking-budgets-heading"><span>精确思考预算</span><small>Tokens</small></div>
+                              <div className="settings-thinking-budget-grid">
+                                {THINKING_BUDGET_LEVELS.map((level) => (
+                                  <label className="settings-field" key={level}>
+                                    <span>{level === 'xhigh' ? 'XHigh' : `${level[0].toUpperCase()}${level.slice(1)}`}</span>
+                                    <input type="number" min="0" max="128000" step="1" value={selectedProfile.thinkingBudgets[level]} onChange={(event) => updateThinkingBudget(level, Number(event.target.value))} />
+                                  </label>
+                                ))}
+                              </div>
+                              <small className="settings-thinking-budget-note">仅对按 Token 计费思考预算的模型生效。</small>
+                            </div>
+                          </div>
+                        </details>
+                      </section>
+                    </>
+                  )}
+                </div>
+              </form>
+            )}
+
+            <div className="settings-actions">
+              {isModelSection ? (
+                <>
+                  <div className="settings-save-note">
+                    <LockKeyhole size={14} />
+                    <span>{settings ? `当前方案：${selectedProfile.name || '未命名连接'}` : '读取成功后即可保存'}</span>
+                  </div>
+                  <button type="button" className="secondary-button" onClick={onClose}>取消</button>
+                  <button type="submit" form="model-settings-form" className="dark-button" disabled={saving || loading || Boolean(loadError) || !settings}>
+                    {saving ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />}
+                    <span>{saving ? '保存中…' : '保存并应用'}</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <div className="settings-save-note">
+                    <Check size={14} />
+                    <span>偏好修改即时生效，自动保存在{isDesktopShell() ? '本机' : '当前浏览器'}</span>
+                  </div>
+                  <button type="button" className="dark-button" onClick={onClose}>完成</button>
+                </>
+              )}
+            </div>
           </div>
         </div>
-        <button className="icon-button" aria-label="关闭" title="关闭" onClick={onClose}><X size={19} /></button>
-      </header>
-
-      <div className="settings-layout">
-        <nav className="settings-nav" aria-label="设置分类">
-          <button type="button" className={activeCategory === 'appearance' ? 'active' : ''} aria-pressed={activeCategory === 'appearance'} onClick={() => setActiveCategory('appearance')}><Type size={16} /><span><strong>外观与编辑器</strong><small>主题、正文与面板</small></span></button>
-          <button type="button" className={activeCategory === 'model' ? 'active' : ''} aria-pressed={activeCategory === 'model'} onClick={() => setActiveCategory('model')}><Bot size={16} /><span><strong>AI 模型</strong><small>连接、生成与上下文</small></span></button>
-          {activeCategory === 'model' && !loading && !loadError && <div className={`settings-connection-state ${connectionStatus}`}>
-            <span />
-            <div><strong>{connectionCopy}</strong><small>API Key 仅加密保存在服务端</small></div>
-          </div>}
-        </nav>
-
-        <div className="settings-content">
-          {activeCategory === 'appearance' ? (
-            <AppearanceSettings preferences={preferences} preferencesSaved={preferencesSaved} onPreferencesChange={onPreferencesChange} />
-          ) : (
-            <>
-              <div className="settings-model-tabs" role="group" aria-label="模型设置分类">
-                {[{ id: 'connection', label: '供应商与连接' }, { id: 'generation', label: '生成参数' }, { id: 'context', label: '上下文维护' }].map((pane) => <button type="button" key={pane.id} className={activePane === pane.id ? 'active' : ''} aria-pressed={activePane === pane.id} onClick={() => setActivePane(pane.id)}>{pane.label}</button>)}
-              </div>
-              {loading ? (
-                <div className="settings-loading"><LoaderCircle size={20} className="spin" /><span>正在读取设置</span></div>
-              ) : loadError ? (
-                <div className="settings-load-error" role="alert"><Info size={22} /><p>{loadError}</p><button type="button" className="secondary-button" onClick={() => setLoadVersion((current) => current + 1)}>重新读取</button></div>
-              ) : (
-                <form id="model-settings-form" className="settings-form" onSubmit={handleSave}>
-                  <div className="settings-pane">
-              {activePane === 'connection' ? <>
-                <section className="settings-section">
-                  <div className="settings-section-heading"><div><h3>已保存连接</h3><p>选中的连接会在保存后成为所有 Story Skills 的当前连接。</p></div><button type="button" className="settings-add-profile" disabled={form.modelProfiles.length >= 12} onClick={() => addProfile()}><Plus size={14} />新增</button></div>
-                  <div className="settings-profile-list">
-                    {form.modelProfiles.map((profile) => <button type="button" key={profile.id} className={`settings-profile-card ${profile.id === form.activeModelProfileId ? 'active' : ''}`} onClick={() => selectProfile(profile.id)}>
-                      <span className="settings-profile-icon">{profile.provider === 'anthropic' ? <Sparkles size={15} /> : <Bot size={15} />}</span>
-                      <span className="settings-profile-copy"><strong>{profile.name || '未命名连接'}</strong><small>{profile.model || MODEL_VENDOR_OPTIONS.find((item) => item.id === profile.vendor)?.label || '尚未选择模型'} · {profile.apiKeyMask || profile.apiKey ? '密钥已配置' : '未配置密钥'}</small></span>
-                      <span className="settings-profile-state">{profile.id === settings?.activeModelProfileId ? '使用中' : profile.id === form.activeModelProfileId ? '待切换' : ''}</span>
-                    </button>)}
-                  </div>
-                  <div className="settings-profile-actions">
-                    <button type="button" disabled={form.modelProfiles.length >= 12} onClick={() => addProfile(selectedProfile)}><Copy size={13} />复制配置</button>
-                    <button type="button" className="danger" disabled={form.modelProfiles.length <= 1} onClick={removeSelectedProfile}><Trash2 size={13} />删除</button>
-                  </div>
-                </section>
-
-                <section className="settings-section settings-connection-fields">
-                  <label className="settings-field">
-                    <span>配置名称</span>
-                    <input type="text" maxLength="60" value={selectedProfile.name} onChange={(event) => updateField('name', event.target.value)} placeholder="例如：OpenAI 主力、Claude 长文" />
-                  </label>
-
-                  <div className="settings-field">
-                    <span>供应商</span>
-                    <div className="settings-vendor-picker">{MODEL_VENDOR_OPTIONS.map((option) => <button type="button" key={option.id} className={selectedProfile.vendor === option.id ? 'active' : ''} onClick={() => updateVendor(option.id)}><strong>{option.label}</strong><small>{option.description}</small></button>)}</div>
-                  </div>
-
-                  {selectedProfile.vendor === 'custom' && <div className="settings-provider-picker settings-protocol-picker">
-                    <button type="button" className={selectedProfile.provider === 'openai' ? 'active' : ''} onClick={() => updateField('provider', 'openai')}><Bot size={17} /><span><strong>OpenAI 兼容</strong><small>Chat Completions 接口</small></span><Check size={15} /></button>
-                    <button type="button" className={selectedProfile.provider === 'anthropic' ? 'active' : ''} onClick={() => updateField('provider', 'anthropic')}><Sparkles size={17} /><span><strong>Anthropic</strong><small>Messages 接口</small></span><Check size={15} /></button>
-                  </div>}
-
-                  <label className="settings-field">
-                    <span>API Base URL</span>
-                    <input type="url" value={selectedProfile.apiBaseUrl} onChange={(e) => updateField('apiBaseUrl', e.target.value)} placeholder={selectedProfile.provider === 'anthropic' ? 'https://api.anthropic.com/v1' : 'https://api.openai.com/v1'} />
-                    <small>{['openai', 'anthropic'].includes(selectedProfile.vendor) ? '留空时使用供应商官方地址；也可以改为代理地址。' : '该地址只属于当前连接，不会覆盖其他供应商。'}</small>
-                  </label>
-
-                  <div className="settings-field">
-                    <span>API Key {selectedProfile.apiKeyMask && <button type="button" className="settings-clear-key" onClick={clearSelectedApiKey}>清除已保存密钥</button>}</span>
-                    <input type="password" value={selectedProfile.apiKey} onChange={(e) => { updateField('apiKey', e.target.value); updateField('clearApiKey', false) }} placeholder={apiKeyPlaceholder} autoComplete="new-password" />
-                    <small>{selectedProfile.apiKeyMask ? `当前为 ${selectedProfile.apiKeyMask}，留空保持不变。` : '保存后仅在服务端加密存储，不会向浏览器回传明文。'}</small>
-                  </div>
-
-                  <div className="settings-model-row">
-                    <label className="settings-field settings-model-field">
-                      <span>模型</span>
-                      <input type="text" value={selectedProfile.model} onChange={(e) => updateField('model', e.target.value)} placeholder={selectedProfile.provider === 'anthropic' ? '输入 Claude 模型名' : '输入模型名'} list="model-list" />
-                      <small>可手动填写，也可测试连接后从服务端列表选择。</small>
-                    </label>
-                    <button type="button" className={`settings-fetch-models ${connectionStatus === 'connected' ? 'success' : ''}`} disabled={fetchingModels} onClick={handleFetchModels}>
-                      {fetchingModels ? <LoaderCircle size={15} className="spin" /> : connectionStatus === 'connected' ? <Check size={15} /> : <Zap size={15} />}
-                      <span>{fetchingModels ? '连接中' : connectionStatus === 'connected' ? '重新测试' : '测试连接'}</span>
-                    </button>
-                  </div>
-                  {modelList.length > 0 && <datalist id="model-list">{modelList.map((model) => <option key={model} value={model} />)}</datalist>}
-                </section>
-              </> : activePane === 'generation' ? <>
-                <section className="settings-section">
-                  <div className="settings-section-heading"><div><h3>推理与输出</h3><p>模型不支持某项参数时，服务端会自动忽略。</p></div></div>
-                  <label className="settings-field">
-                    <span>思考强度</span>
-                    <div className="settings-select-wrap"><BrainCircuit size={16} /><select value={selectedProfile.reasoningEffort} onChange={(e) => updateField('reasoningEffort', e.target.value)}>
-                      {availableReasoningOptions.map((option) => <option key={option.value || 'auto'} value={option.value}>{option.label}{option.value === '' ? ' (Model default)' : ''}</option>)}
-                    </select><ChevronDown size={14} /></div>
-                    <small>{modelCapabilities?.reasoning === false ? '当前模型不支持可控思考。' : '仅显示当前模型支持的档位；强度越高通常耗时越长。'}</small>
-                  </label>
-
-                  <label className="settings-field">
-                    <span>采样温度 <strong>{Number(selectedProfile.temperature).toFixed(1)}</strong></span>
-                    <input type="range" min="0" max="2" step="0.1" value={selectedProfile.temperature} onChange={(e) => updateField('temperature', Number(e.target.value))} className="settings-slider" disabled={explicitReasoning} />
-                    <div className="settings-range-labels"><span>稳定</span><span>灵活</span><span>发散</span></div>
-                    <small>{explicitReasoning ? '已启用思考强度，当前模型会忽略温度参数。' : '数值越低越稳定；模型不支持时会自动忽略。'}</small>
-                  </label>
-                </section>
-
-                <section className="settings-section settings-capability-section">
-                  <div className="settings-section-heading"><div><h3>模型能力</h3><p>这些值由模型目录识别，不需要手动设置。</p></div></div>
-                  <div className="settings-capability-strip">
-                    <span><small>上下文窗口</small><strong>{compactTokenCount(modelCapabilities?.contextWindow || effectiveContextWindow)}</strong></span>
-                    <span><small>最大输出</small><strong>{compactTokenCount(modelCapabilities?.maxTokens || 16384)}</strong></span>
-                    <span><small>可控思考</small><strong>{modelCapabilities?.reasoning === false ? '不支持' : modelCapabilities?.reasoning === true ? '支持' : '待识别'}</strong></span>
-                  </div>
-                  <details className="settings-advanced">
-                    <summary>高级覆盖参数</summary>
-                    <div className="settings-advanced-body">
-                      <label className="settings-field">
-                        <span>上下文窗口覆盖</span>
-                        <input type="number" min="100" max="2000000" step="1" value={selectedProfile.contextWindow} placeholder={modelCapabilities?.contextWindow ? `自动 · ${modelCapabilities.contextWindow}` : '自动识别'} onChange={(e) => updateField('contextWindow', e.target.value === '' ? '' : Number(e.target.value))} />
-                        <small>通常留空即可；只有自定义服务的模型目录不准确时才需要覆盖。</small>
-                      </label>
-                      <div className="settings-thinking-budgets">
-                        <div className="settings-thinking-budgets-heading"><span>精确思考预算</span><small>Tokens</small></div>
-                        <div className="settings-thinking-budget-grid">
-                          {THINKING_BUDGET_LEVELS.map((level) => <label className="settings-field" key={level}>
-                            <span>{level === 'xhigh' ? 'XHigh' : `${level[0].toUpperCase()}${level.slice(1)}`}</span>
-                            <input type="number" min="0" max="128000" step="1" value={selectedProfile.thinkingBudgets[level]} onChange={(event) => updateThinkingBudget(level, Number(event.target.value))} />
-                          </label>)}
-                        </div>
-                        <small className="settings-thinking-budget-note">只对按 Token 控制思考预算的模型生效；普通用户无需修改。</small>
-                      </div>
-                    </div>
-                  </details>
-                </section>
-              </> : <>
-                <section className="settings-section">
-                  <div className="settings-section-heading"><div><h3>自动压缩上下文</h3><p>对话接近模型窗口上限时，把较早内容整理成摘要。</p></div><strong className="settings-threshold-preview">约 {compactTokenCount(compactionThreshold)} 触发</strong></div>
-                  <div className="settings-provider-picker">
-                    <button type="button" className={form.compaction.enabled && form.compaction.strategy !== 'off' ? 'active' : ''} onClick={() => setForm((current) => ({ ...current, compaction: { ...current.compaction, enabled: true, strategy: 'context-full' } }))}><Archive size={17} /><span><strong>自动维护</strong><small>推荐，长对话不中断</small></span><Check size={15} /></button>
-                    <button type="button" className={!form.compaction.enabled || form.compaction.strategy === 'off' ? 'active' : ''} onClick={() => setForm((current) => ({ ...current, compaction: { ...current.compaction, enabled: false, strategy: 'off' } }))}><X size={17} /><span><strong>关闭</strong><small>需要手动执行 /compact</small></span><Check size={15} /></button>
-                  </div>
-                  <small className="settings-context-note">压缩只整理较早的对话，最近内容会保留原文；作品正文和设定文件不会被删除。</small>
-                </section>
-
-                <section className="settings-section">
-                  <details className="settings-advanced">
-                    <summary>高级阈值</summary>
-                    <div className="settings-advanced-body settings-number-row">
-                      <label className="settings-field">
-                        <span>固定触发 Tokens</span>
-                        <input type="number" min="-1" max="2000000" step="1" value={form.compaction.thresholdTokens} onChange={(event) => updateCompaction('thresholdTokens', Number(event.target.value))} />
-                        <small>-1 表示自动计算；固定值优先级最高。</small>
-                      </label>
-                      <label className="settings-field">
-                        <span>触发比例 %</span>
-                        <input type="number" min="-1" max="99" step="1" value={form.compaction.thresholdPercent} onChange={(event) => updateCompaction('thresholdPercent', Number(event.target.value))} />
-                        <small>-1 表示按窗口和预留空间自动计算。</small>
-                      </label>
-                      <label className="settings-field">
-                        <span>预留 Tokens</span>
-                        <input type="number" min="0" max="2000000" step="1" value={form.compaction.reserveTokens ?? ''} placeholder="自动 · 16384" onChange={(event) => updateCompaction('reserveTokens', event.target.value === '' ? null : Number(event.target.value))} />
-                        <small>为后续回答和工具结果预留的空间。</small>
-                      </label>
-                      <label className="settings-field">
-                        <span>保留最近 Tokens</span>
-                        <input type="number" min="1" max="2000000" step="1" value={form.compaction.keepRecentTokens} onChange={(event) => updateCompaction('keepRecentTokens', Number(event.target.value))} />
-                        <small>最近内容保持原文，不进入摘要。</small>
-                      </label>
-                    </div>
-                  </details>
-                </section>
-              </>}
-                  </div>
-                </form>
-              )}
-            </>
-          )}
-        </div>
-      </div>
-
-      <div className="settings-actions">
-        {activeCategory === 'appearance' ? (
-          <><div className="settings-save-note"><Check size={14} /><span>外观偏好即时生效 · 仅{isDesktopShell() ? '当前设备' : '当前浏览器'}</span></div><button type="button" className="dark-button" onClick={onClose}>完成</button></>
-        ) : (
-          <>
-            <div className="settings-save-note"><LockKeyhole size={14} /><span>{settings ? `保存后切换到「${selectedProfile.name || '未命名连接'}」` : '模型配置读取成功后才可保存'}</span></div>
-            <button type="button" className="secondary-button" onClick={onClose}>取消</button>
-            <button type="submit" form="model-settings-form" className="dark-button" disabled={saving || loading || Boolean(loadError) || !settings}>
-              {saving ? <LoaderCircle size={16} className="spin" /> : <Check size={16} />}
-              <span>{saving ? '保存中' : '保存并应用'}</span>
-            </button>
-          </>
-        )}
       </div>
     </div>
-  </div>
+  )
 }
 
 export default App
