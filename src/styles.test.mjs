@@ -97,3 +97,13 @@ describe('settings preference styles', () => {
     expect(ruleBody('.settings-editor-options {', mobile)).toContain('grid-template-columns: 1fr')
   })
 })
+
+describe('desktop workspace layout styles', () => {
+  test('matches exact visible grid tracks for all four chapter/assistant visibility states', async () => {
+    const workspaceCss = await Bun.file(new URL('./workspace.css', import.meta.url)).text()
+    expect(workspaceCss).toContain('.editor-page.chapter-hidden:not(.reading-mode) .chapter-rail')
+    expect(workspaceCss).toContain('.editor-page.chapter-hidden:not(.reading-mode):not(.assistant-hidden) .editor-layout')
+    expect(workspaceCss).toContain('.editor-page.chapter-hidden.assistant-hidden:not(.reading-mode) .editor-layout')
+    expect(workspaceCss).not.toMatch(/grid-template-columns:[^;]*\b0(?:px)?\s+4[0-9]px/)
+  })
+})

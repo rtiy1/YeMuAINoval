@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 
 import {
   DEFAULT_EDITOR_PREFERENCES,
+  DEFAULT_WRITING_AIDS,
   EDITOR_PREFERENCES_KEY,
+  WRITING_AIDS_KEY,
   closeDesktopWindow,
   formatShortcut,
   getApiBase,
@@ -11,11 +13,14 @@ import {
   isDesktopShell,
   isMacPlatform,
   mergeEditorPreferences,
+  mergeWritingAids,
   minimizeDesktopWindow,
   normalizeApiBase,
   normalizeEditorPreferences,
+  normalizeWritingAids,
   pickWorkspaceFolder,
   readEditorPreferences,
+  readWritingAids,
   resolveEditorTheme,
   revealWorkspaceInFileManager,
   sendAgentNotification,
@@ -23,6 +28,7 @@ import {
   subscribeDesktopEvents,
   toggleMaximizeDesktopWindow,
   writeEditorPreferences,
+  writeWritingAids,
 } from './platform.mjs'
 
 test('normalizeApiBase adds protocol and API suffix for configured web servers', () => {
@@ -167,4 +173,35 @@ test('formatShortcut adapts shortcut labels to macOS vs Windows/Linux', () => {
   assert.equal(formatShortcut('n', { shift: true, mac: true }), '⇧⌘N')
   assert.equal(formatShortcut('s', { mac: false }), 'Ctrl+S')
   assert.equal(formatShortcut('n', { shift: true, mac: false }), 'Ctrl+Shift+N')
+})
+
+test('writing aids normalize, merge, and persist independently from editor preferences', () => {
+  for (const value of [undefined, null, [], 'bad']) {
+    assert.deepEqual(normalizeWritingAids(value), DEFAULT_WRITING_AIDS)
+  }
+  assert.deepEqual(normalizeWritingAids({
+    paragraphIndent: true,
+    paperTone: 'warm',
+    chapterTargetWords: 3000,
+    extra: 'ignored',
+  }), {
+    paragraphIndent: true,
+    paperTone: 'warm',
+    chapterTargetWords: 3000,
+  })
+  assert.deepEqual(normalizeWritingAids({
+    paragraphIndent: 'yes',
+    paperTone: 'neon',
+    chapterTargetWords: 99999,
+  }), DEFAULT_WRITING_AIDS)
+
+  const storage = preferenceStorage()
+  const merged = mergeWritingAids(DEFAULT_WRITING_AIDS, { paragraphIndent: true, chapterTargetWords: 0 })
+  assert.deepEqual(merged, { paragraphIndent: true, paperTone: 'clean', chapterTargetWords: 0 })
+  assert.equal(writeWritingAids(merged, storage), true)
+  assert.deepEqual(readWritingAids(storage), merged)
+  assert.deepEqual(JSON.parse(storage.getItem(WRITING_AIDS_KEY)), merged)
+
+  const corrupt = preferenceStorage({ [WRITING_AIDS_KEY]: '{broken' })
+  assert.deepEqual(readWritingAids(corrupt), DEFAULT_WRITING_AIDS)
 })

@@ -169,6 +169,56 @@ export function resolveEditorTheme(mode, systemDark = false) {
   return mode === 'light' || mode === 'dark' ? mode : systemDark ? 'dark' : 'light'
 }
 
+export const WRITING_AIDS_KEY = 'yemu:writing-aids'
+export const PAPER_TONES = Object.freeze([
+  { value: 'clean', label: '洁净白纸' },
+  { value: 'warm', label: '暖纸护眼' },
+])
+export const CHAPTER_TARGET_WORD_OPTIONS = Object.freeze([0, 1000, 2000, 3000, 4000, 5000])
+export const DEFAULT_WRITING_AIDS = Object.freeze({
+  paragraphIndent: false,
+  paperTone: 'clean',
+  chapterTargetWords: 2000,
+})
+
+export function normalizeWritingAids(value = {}) {
+  const source = preferenceObject(value)
+  const rawTarget = Number(source.chapterTargetWords)
+  const chapterTargetWords = CHAPTER_TARGET_WORD_OPTIONS.includes(rawTarget)
+    ? rawTarget
+    : DEFAULT_WRITING_AIDS.chapterTargetWords
+  return {
+    paragraphIndent: source.paragraphIndent === true,
+    paperTone: PAPER_TONES.some((tone) => tone.value === source.paperTone) ? source.paperTone : DEFAULT_WRITING_AIDS.paperTone,
+    chapterTargetWords,
+  }
+}
+
+export function mergeWritingAids(current, patch) {
+  return normalizeWritingAids({ ...normalizeWritingAids(current), ...preferenceObject(patch) })
+}
+
+export function readWritingAids(storage) {
+  try {
+    const target = storage ?? globalThis.localStorage
+    const saved = parsePreferenceObject(target?.getItem(WRITING_AIDS_KEY))
+    return saved ? normalizeWritingAids(saved) : normalizeWritingAids()
+  } catch {
+    return normalizeWritingAids()
+  }
+}
+
+export function writeWritingAids(aids, storage) {
+  try {
+    const target = storage ?? globalThis.localStorage
+    if (!target) return false
+    target.setItem(WRITING_AIDS_KEY, JSON.stringify(normalizeWritingAids(aids)))
+    return true
+  } catch {
+    return false
+  }
+}
+
 // 是否运行在 Tauri 桌面壳里。壳会注入 __TAURI_INTERNALS__。
 export function isDesktopShell() {
   return typeof window !== 'undefined' && Boolean(window.__TAURI_INTERNALS__)

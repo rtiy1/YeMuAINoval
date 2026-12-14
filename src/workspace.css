@@ -153,13 +153,18 @@
   gap: 6px;
   background: var(--surface-panel, #fbfaf7);
   border: 1px solid var(--line-subtle, #e2ded5);
-  border-radius: var(--radius-md, 6px);
+  border-radius: var(--radius-md, 8px);
   transition: border-color .15s ease, background .15s ease;
 }
 
 .workspace-recent-row:hover {
   border-color: var(--line-strong, #cfc9bc);
   background: var(--surface-raised, #fff);
+}
+
+.workspace-recent-row.is-missing {
+  border-style: dashed;
+  opacity: .76;
 }
 
 .workspace-recent-open {
@@ -174,40 +179,117 @@
   background: transparent;
 }
 
+.workspace-recent-open:disabled {
+  cursor: not-allowed;
+}
+
+.workspace-recent-badge {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  font-family: var(--manuscript-font, 'Noto Serif SC', serif);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--brand-strong, #2c5b52);
+  background: var(--brand-soft, #e5f0ed);
+  border: 1px solid color-mix(in srgb, var(--brand, #3d746a) 22%, transparent);
+}
+
+.workspace-recent-row.is-missing .workspace-recent-badge {
+  color: var(--text-muted, #6c6f68);
+  background: var(--surface-sunken, #ece9e1);
+  border-color: var(--line-subtle, #e2ded5);
+}
+
 .workspace-recent-copy {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   flex: 1;
 }
 
+.workspace-recent-title-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-width: 0;
+}
+
 .workspace-recent-copy strong {
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 600;
   color: var(--text-primary, #1b1d1c);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-recent-pill {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-style: normal;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.workspace-recent-pill.genre {
+  color: var(--brand-strong, #2c5b52);
+  background: var(--brand-soft, #e5f0ed);
+}
+
+.workspace-recent-pill.stats {
+  color: var(--text-secondary, #4f544d);
+  background: var(--surface-hover, #eeece5);
+}
+
+.workspace-recent-pill.missing {
+  color: var(--danger, #a65e55);
+  background: var(--danger-soft, #f7e9e5);
 }
 
 .workspace-recent-copy small {
-  color: var(--text-faint, #9a9d95);
-  font-family: 'DM Mono', monospace;
-  font-size: 11px;
+  color: var(--text-muted, #6c6f68);
+  font-family: 'DM Mono', 'Cascadia Mono', Consolas, monospace;
+  font-size: 11.5px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.workspace-recent-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding-right: 8px;
+}
+
+.workspace-recent-action,
 .workspace-recent-remove {
   flex: 0 0 auto;
   width: 28px;
   height: 28px;
-  margin-right: 8px;
   display: grid;
   place-items: center;
-  border-radius: var(--radius-sm, 4px);
-  color: var(--text-faint, #9a9d95);
+  border-radius: var(--radius-sm, 5px);
+  color: var(--text-muted, #6c6f68);
   background: transparent;
-  opacity: .7;
+  opacity: .75;
+  transition: background .12s ease, color .12s ease, opacity .12s ease;
+}
+
+.workspace-recent-action:hover:not(:disabled) {
+  opacity: 1;
+  color: var(--text-primary, #1b1d1c);
+  background: var(--surface-hover, #eeece5);
 }
 
 .workspace-recent-remove:hover:not(:disabled) {
@@ -324,14 +406,53 @@
   color: var(--brand-strong);
 }
 
-/* 2. 桌面宽屏三栏比例优化：给中央写作画布更多呼吸感 */
+/* 2. 桌面宽屏三栏比例优化（完整覆盖 4 种章节栏 × AI 栏显隐组合，杜绝 0px 错位轨道） */
+.editor-page.chapter-hidden:not(.reading-mode) .chapter-rail,
+.editor-page.chapter-hidden:not(.reading-mode) .chapter-resizer {
+  display: none;
+}
+
 @media (min-width: 1051px) {
-  .editor-page:not(.reading-mode) .editor-layout {
+  .editor-page:not(.reading-mode):not(.chapter-hidden):not(.assistant-hidden) .editor-layout {
     grid-template-columns: min(var(--chapter-panel-width, 300px), 23%) 5px minmax(420px, 1fr) 5px min(var(--assistant-panel-width, 420px), 32%);
   }
 
-  .editor-page.assistant-hidden:not(.reading-mode) .editor-layout {
+  .editor-page.assistant-hidden:not(.reading-mode):not(.chapter-hidden) .editor-layout {
     grid-template-columns: min(var(--chapter-panel-width, 300px), 25%) 5px minmax(420px, 1fr) 44px;
+  }
+
+  .editor-page.chapter-hidden:not(.reading-mode):not(.assistant-hidden) .editor-layout {
+    grid-template-columns: minmax(460px, 1fr) 5px min(var(--assistant-panel-width, 420px), 34%);
+  }
+
+  .editor-page.chapter-hidden.assistant-hidden:not(.reading-mode) .editor-layout {
+    grid-template-columns: minmax(460px, 1fr) 44px;
+  }
+}
+
+@media (max-width: 1050px) and (min-width: 761px) {
+  .editor-page.chapter-hidden:not(.reading-mode) .editor-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.editor-rail-reopen-btn {
+  width: 29px;
+  height: 29px;
+  flex: 0 0 29px;
+  border-radius: 7px;
+  color: var(--text-secondary);
+}
+
+.editor-rail-reopen-btn:hover {
+  color: var(--brand-strong);
+  background: var(--brand-soft);
+}
+
+@media (max-width: 760px) {
+  .editor-rail-reopen-btn,
+  .desktop-rail-collapse-btn {
+    display: none;
   }
 }
 
@@ -1897,4 +2018,900 @@ html[data-theme='dark'] .desktop-win-btn:hover {
 html[data-theme='dark'] .desktop-win-btn.close:hover {
   color: #fff;
   background: #e81123;
+}
+
+/* ==========================================================================
+   10. 标题栏三栏布局切换、沉浸写作细节、单书总览、命令面板与次级页面字号统一
+   ========================================================================== */
+
+/* 10.1 标题栏右侧 IDE 面板布局切换 */
+.desktop-layout-toggles {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+}
+
+.desktop-layout-btn {
+  width: 28px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 6px;
+  color: var(--text-muted);
+  background: transparent;
+  transition: background .12s ease, color .12s ease;
+}
+
+.desktop-layout-btn:hover {
+  color: var(--text-primary);
+  background: var(--surface-hover);
+}
+
+.desktop-layout-btn.active {
+  color: var(--brand-strong);
+  background: var(--brand-soft);
+}
+
+.desktop-titlebar-divider {
+  width: 1px;
+  height: 16px;
+  align-self: center;
+  margin-right: 4px;
+  background: var(--line-subtle);
+}
+
+html[data-theme='dark'] .desktop-layout-btn:hover {
+  background: var(--ide-hover);
+}
+
+html[data-theme='dark'] .desktop-layout-btn.active {
+  color: var(--brand);
+  background: var(--brand-soft);
+}
+
+/* 10.2 沉浸式写作：行内改标题、暖纸护眼、首行缩进、目标字数进度条、增强样式菜单 */
+.editor-page .editor-style-menu {
+  width: 272px;
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--surface-raised);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 14px 36px rgba(18, 22, 26, .16);
+}
+
+.editor-page .editor-style-options.two-col {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.editor-page .editor-style-options.target-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.editor-page .editor-style-options button {
+  min-height: 30px;
+  border-radius: 6px;
+}
+
+html[data-theme='dark'] .editor-page .editor-style-menu {
+  background: var(--ide-paper);
+  border-color: var(--ide-line-strong);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .5);
+}
+
+.manuscript-title-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 2px 6px 2px 0;
+  margin: -2px 0;
+  text-align: left;
+  background: transparent;
+  border-radius: 6px;
+  cursor: text;
+  transition: background .12s ease;
+}
+
+.manuscript-title-btn:hover {
+  background: color-mix(in srgb, var(--surface-hover) 72%, transparent);
+  padding-left: 6px;
+  margin-left: -6px;
+}
+
+.manuscript-title-btn h1 {
+  margin: 0;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.manuscript-title-edit-icon {
+  flex: 0 0 auto;
+  color: var(--text-faint);
+  opacity: 0;
+  transition: opacity .12s ease, color .12s ease;
+}
+
+.manuscript-title-btn:hover .manuscript-title-edit-icon,
+.manuscript-title-btn:focus-visible .manuscript-title-edit-icon {
+  opacity: 1;
+  color: var(--brand);
+}
+
+.manuscript-title-input {
+  width: 100%;
+  padding: 2px 6px;
+  margin: -3px -6px;
+  font-family: var(--manuscript-font, 'Noto Serif SC', serif);
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: .01em;
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--brand-soft) 45%, var(--surface-raised));
+  border: 0;
+  border-bottom: 2px solid var(--brand);
+  border-radius: 6px 6px 0 0;
+  outline: none;
+}
+
+.writing-body textarea.indent-paragraphs {
+  text-indent: 2em;
+  text-indent: 2em each-line;
+}
+
+.editor-page .writing-canvas.paper-warm {
+  background: #f6efe0;
+}
+
+.editor-page .writing-canvas.paper-warm .writing-body {
+  background: #f6efe0;
+}
+
+.editor-page .writing-canvas.paper-warm .writing-body textarea {
+  color: #2c241b;
+  background: transparent;
+}
+
+.editor-page .writing-canvas.paper-warm .manuscript-heading {
+  border-bottom-color: #e4d8c1;
+}
+
+.editor-page .writing-canvas.paper-warm .manuscript-heading h1,
+.editor-page .writing-canvas.paper-warm .manuscript-title-input {
+  color: #251e16;
+}
+
+.editor-page .writing-canvas.paper-warm .writing-toolbar,
+.editor-page .writing-canvas.paper-warm .writing-footer {
+  background: #efe6d4;
+  border-color: #dfd3bc;
+}
+
+html[data-theme='dark'] .editor-page .writing-canvas.paper-warm,
+html[data-theme='dark'] .editor-page .writing-canvas.paper-warm .writing-body {
+  background: #1f1d18;
+}
+
+html[data-theme='dark'] .editor-page .writing-canvas.paper-warm .writing-body textarea {
+  color: #e4dccb;
+}
+
+html[data-theme='dark'] .editor-page .writing-canvas.paper-warm .manuscript-heading {
+  border-bottom-color: #343028;
+}
+
+html[data-theme='dark'] .editor-page .writing-canvas.paper-warm .manuscript-heading h1,
+html[data-theme='dark'] .editor-page .writing-canvas.paper-warm .manuscript-title-input {
+  color: #efe7d8;
+}
+
+html[data-theme='dark'] .editor-page .writing-canvas.paper-warm .writing-toolbar,
+html[data-theme='dark'] .editor-page .writing-canvas.paper-warm .writing-footer {
+  background: #25221c;
+  border-color: #353027;
+}
+
+.writing-goal-progress {
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border-radius: 999px;
+  color: var(--text-secondary);
+  background: var(--surface-hover);
+  font-family: var(--ide-font);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: background .12s ease, color .12s ease;
+}
+
+.writing-goal-progress:hover {
+  color: var(--text-primary);
+  background: var(--surface-active);
+}
+
+.writing-goal-progress.reached {
+  color: var(--brand-strong);
+  background: var(--brand-soft);
+}
+
+.writing-goal-track {
+  width: 48px;
+  height: 5px;
+  display: inline-block;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--line-strong) 75%, transparent);
+  overflow: hidden;
+}
+
+.writing-goal-track > i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--brand);
+  transition: width .2s ease;
+}
+
+@container (max-width: 580px) {
+  .editor-page .writing-footer .footer-hint {
+    display: none;
+  }
+}
+
+/* 10.3 单书桌面工作区总览页（BookOverview） */
+.book-overview-page {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 28px clamp(20px, 4vw, 36px) 52px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.book-overview-hero {
+  display: grid;
+  grid-template-columns: 144px minmax(0, 1fr);
+  gap: 24px;
+  padding: 24px;
+  background: var(--surface-raised);
+  border: 1px solid var(--line-subtle);
+  border-radius: 12px;
+  align-items: center;
+}
+
+.book-overview-cover.large-cover {
+  width: 144px;
+  min-height: 192px;
+  border-radius: 10px;
+}
+
+.book-overview-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.book-overview-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.book-overview-copy h1 {
+  margin: 0;
+  font-family: var(--manuscript-font, 'Noto Serif SC', serif);
+  font-size: 26px;
+  font-weight: 650;
+  color: var(--text-primary);
+  line-height: 1.25;
+}
+
+.book-overview-premise {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--text-secondary);
+}
+
+.book-overview-path-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  padding: 5px 10px;
+  border-radius: 7px;
+  background: var(--surface-panel);
+  border: 1px solid var(--line-subtle);
+  color: var(--text-muted);
+  font-family: 'DM Mono', 'Cascadia Mono', Consolas, monospace;
+  font-size: 12px;
+  align-self: flex-start;
+}
+
+.book-overview-path-row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.book-overview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.book-overview-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.book-metric-card {
+  padding: 16px 18px;
+  background: var(--surface-raised);
+  border: 1px solid var(--line-subtle);
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.book-metric-card small {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.book-metric-card > div {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.book-metric-card strong {
+  font-size: 24px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.book-metric-card span {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.book-metric-card p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.book-overview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.book-overview-panel {
+  padding: 20px 22px;
+  background: var(--surface-raised);
+  border: 1px solid var(--line-subtle);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.book-panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.book-panel-heading h2 {
+  margin: 3px 0 0;
+  font-size: 17px;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.book-sync-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--brand-strong);
+  background: var(--brand-soft);
+  white-space: nowrap;
+}
+
+.book-sync-pill.dirty {
+  color: var(--accent-warm);
+  background: color-mix(in srgb, var(--accent-warm) 14%, transparent);
+}
+
+.book-meta-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.book-meta-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.book-meta-form label > span {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.book-meta-form input,
+.book-meta-form select,
+.book-meta-form textarea {
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 7px;
+  border: 1px solid var(--line-subtle);
+  background: var(--surface-panel);
+  color: var(--text-primary);
+  font-family: var(--ide-font);
+  font-size: 13.5px;
+  line-height: 1.55;
+  outline: none;
+  transition: border-color .14s ease, background .14s ease;
+}
+
+.book-meta-form input:focus,
+.book-meta-form select:focus,
+.book-meta-form textarea:focus {
+  border-color: var(--brand);
+  background: var(--surface-raised);
+}
+
+.book-meta-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.book-meta-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.book-chapter-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 430px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.book-chapter-row {
+  width: 100%;
+  min-height: 44px;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto auto 16px;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  text-align: left;
+  color: var(--text-primary);
+  background: transparent;
+  border: 1px solid transparent;
+  transition: background .12s ease, border-color .12s ease;
+}
+
+.book-chapter-row:hover {
+  background: var(--surface-hover);
+  border-color: var(--line-subtle);
+}
+
+.book-chapter-index {
+  font-family: 'DM Mono', monospace;
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.book-chapter-title {
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.book-chapter-words {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.book-chapter-state {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  background: var(--surface-sunken);
+  white-space: nowrap;
+}
+
+.book-chapter-state.done {
+  color: var(--brand-strong);
+  background: var(--brand-soft);
+}
+
+.book-chapter-arrow {
+  color: var(--text-faint);
+}
+
+.book-chapter-row:hover .book-chapter-arrow {
+  color: var(--brand);
+}
+
+@media (max-width: 960px) {
+  .book-overview-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .book-overview-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 680px) {
+  .book-overview-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .book-overview-cover.large-cover {
+    width: 100%;
+    min-height: 110px;
+  }
+
+  .book-meta-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+html[data-theme='dark'] .book-overview-hero,
+html[data-theme='dark'] .book-metric-card,
+html[data-theme='dark'] .book-overview-panel {
+  background: var(--ide-paper);
+  border-color: var(--ide-line);
+}
+
+html[data-theme='dark'] .book-overview-path-row,
+html[data-theme='dark'] .book-meta-form input,
+html[data-theme='dark'] .book-meta-form select,
+html[data-theme='dark'] .book-meta-form textarea {
+  background: var(--ide-panel);
+  border-color: var(--ide-line);
+}
+
+html[data-theme='dark'] .book-meta-form input:focus,
+html[data-theme='dark'] .book-meta-form select:focus,
+html[data-theme='dark'] .book-meta-form textarea:focus {
+  border-color: var(--brand);
+  background: var(--ide-bg);
+}
+
+/* 10.4 桌面级命令面板（Command Palette） */
+.command-palette-dialog.search-dialog {
+  width: min(100%, 620px);
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-raised);
+  box-shadow: 0 24px 64px rgba(15, 20, 24, .28);
+  overflow: hidden;
+}
+
+.command-palette-input-wrap.search-input-wrap {
+  padding: 12px 14px;
+  gap: 10px;
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+.command-palette-input-wrap input {
+  font-size: 14px;
+}
+
+.command-palette-results.search-results {
+  max-height: min(60vh, 440px);
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.command-palette-group {
+  margin-bottom: 8px;
+}
+
+.command-palette-group:last-child {
+  margin-bottom: 0;
+}
+
+.command-palette-group .search-group-label {
+  display: block;
+  padding: 6px 10px 4px;
+  font-family: var(--ide-font);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  color: var(--text-muted);
+}
+
+.command-palette-item.search-result-item {
+  width: 100%;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  text-align: left;
+  transition: background .1s ease, border-color .1s ease;
+}
+
+.command-palette-item.search-result-item:hover,
+.command-palette-item.search-result-item.is-selected {
+  background: var(--brand-soft);
+  border-color: color-mix(in srgb, var(--brand) 26%, transparent);
+}
+
+.command-palette-icon {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  color: var(--text-secondary);
+  background: var(--surface-hover);
+}
+
+.command-palette-icon.kind-command {
+  color: var(--brand-strong);
+  background: var(--brand-soft);
+}
+
+.command-palette-icon.kind-file {
+  color: var(--accent-warm);
+  background: color-mix(in srgb, var(--accent-warm) 13%, transparent);
+}
+
+.command-palette-icon.kind-idea {
+  color: #7c5ba6;
+  background: color-mix(in srgb, #7c5ba6 13%, transparent);
+}
+
+.command-palette-copy {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.command-palette-copy .search-result-title {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.command-palette-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.command-palette-active-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: var(--brand);
+}
+
+.command-palette-kbd {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--line-subtle);
+  background: var(--surface-panel);
+  font-family: var(--ide-font);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.command-palette-footer {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--line-subtle);
+  background: var(--surface-panel);
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.command-palette-footer span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.command-palette-footer kbd {
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--line-subtle);
+  background: var(--surface-raised);
+  font-family: var(--ide-font);
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+
+.command-palette-count {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-theme='dark'] .command-palette-dialog.search-dialog {
+  background: var(--ide-paper);
+  border-color: var(--ide-line-strong);
+  box-shadow: 0 28px 72px rgba(0, 0, 0, .58);
+}
+
+html[data-theme='dark'] .command-palette-footer {
+  background: var(--ide-panel);
+  border-top-color: var(--ide-line);
+}
+
+/* 10.5 次级页面与弹窗字号体系全面统一（消除剩余 8px-10px 遗留小字） */
+.app-shell .section-overline,
+.modal .section-overline,
+.settings-dialog .section-overline,
+.review-dialog .section-overline,
+.skill-runner-dialog .section-overline {
+  font-family: var(--ide-font);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .06em;
+}
+
+.app-shell .tiny-meta,
+.app-shell .status-tag,
+.app-shell .muted-tag {
+  font-family: var(--ide-font);
+  font-size: 12px;
+}
+
+.app-shell .nav-count {
+  font-size: 11.5px;
+}
+
+.analytics-page .analytics-metric-card > small,
+.analytics-page .analytics-metric-card > div span,
+.analytics-page .writing-days-total small,
+.analytics-page .writing-days-total p,
+.analytics-page .streak-summary small,
+.analytics-page .calendar-months span,
+.analytics-page .calendar-weekdays span,
+.analytics-page .calendar-legend span,
+.analytics-page .chart-labels span,
+.analytics-page .ranking-item small,
+.analytics-page .ranking-index {
+  font-size: 12px;
+}
+
+.analytics-page .pulse-number em {
+  font-size: 12px;
+}
+
+.material-toolbar .material-project-filter,
+.material-toolbar .material-pin-filter,
+.material-filter-row .filter-tabs button,
+.filter-tabs span,
+.idea-card .idea-card-top span,
+.idea-card .idea-card-foot span,
+.material-tags span {
+  font-size: 12px;
+}
+
+.idea-card p {
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.relationship-page .relationship-overview-strip small,
+.relationship-page .relationship-network-title small,
+.relationship-page .relationship-filterbar > small,
+.relationship-page .relationship-canvas-meta span,
+.relationship-page .relationship-canvas-legend span,
+.relationship-page .relationship-detail-heading small,
+.relationship-page .relationship-detail-metrics span,
+.relationship-page .relationship-connection-list small,
+.relationship-page .relationship-connection-list em,
+.relationship-page .relationship-panel-tip span {
+  font-size: 12px;
+}
+
+.relationship-page .relationship-relation-filters button {
+  font-size: 12px;
+}
+
+.settings-dialog .settings-subtitle,
+.settings-dialog .settings-section-heading p,
+.settings-dialog .settings-nav small,
+.settings-dialog .settings-field small,
+.settings-dialog .settings-profile-copy small,
+.settings-dialog .settings-vendor-picker small,
+.settings-dialog .settings-provider-picker small,
+.settings-dialog .settings-range-labels span,
+.settings-dialog .settings-capability-strip small,
+.settings-dialog .settings-context-note,
+.settings-dialog .settings-save-note span,
+.settings-dialog .settings-choice-grid small {
+  font-size: 12px;
+}
+
+.review-dialog .severity-pill,
+.review-dialog .review-metadata dt,
+.review-dialog .review-metadata dd,
+.review-dialog .review-section-heading span,
+.review-dialog .finding-topline,
+.review-dialog .review-finding > p,
+.skill-runner-dialog .skill-runner-content-toggle button,
+.skill-runner-dialog .skill-runner-rewrite-modes > span,
+.skill-runner-dialog .skill-runner-rewrite-modes button,
+.skill-runner-dialog .skill-runner-selection,
+.skill-runner-dialog .skill-runner-validation,
+.skill-runner-dialog .skill-result-status,
+.skill-runner-dialog .skill-result-route,
+.skill-runner-dialog .skill-result-refs-label,
+.skill-runner-dialog .skill-result-ref-chip,
+.skill-runner-dialog .skill-result-checks-label,
+.skill-runner-dialog .skill-result-output-label,
+.skill-runner-dialog .skill-result-output-actions button,
+.skill-runner-dialog .skill-result-comparison span,
+.skill-runner-dialog .skill-result-findings-label,
+.skill-runner-dialog .skill-result-finding p {
+  font-size: 12px;
+}
+
+.review-dialog .review-finding blockquote,
+.review-dialog .review-finding > strong,
+.review-dialog .review-empty {
+  font-size: 13px;
+}
+
+.modal .modal-subtitle,
+.modal .confirm-text,
+.modal label,
+.modal .modal-note span {
+  font-size: 13px;
 }

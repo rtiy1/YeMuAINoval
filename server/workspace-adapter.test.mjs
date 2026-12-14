@@ -10,7 +10,7 @@ import {
   resolveWorkspaceDir,
   workspacePaths,
 } from './workspace-store.mjs'
-import { workspaceState } from './workspace-runtime.mjs'
+import { inspectRecentWorkspace, workspaceState } from './workspace-runtime.mjs'
 import {
   applyStoryArtifactsToWorkspace,
   createWorkspaceChapter,
@@ -201,5 +201,17 @@ test('importChaptersToWorkspace writes markdown files and resolveWorkspaceDir ma
     const nestedFile = path.join(ws.root, imported.chapters[0].path)
     const resolved = await resolveWorkspaceDir(nestedFile)
     assert.equal(resolved, ws.root)
+
+    const inspected = await inspectRecentWorkspace({ path: ws.root, title: '旧名', openedAt: '2026-01-01T00:00:00.000Z' })
+    assert.equal(inspected.exists, true)
+    assert.equal(inspected.title, '归港手记')
+    assert.equal(inspected.genre, '悬疑')
+    assert.equal(inspected.chapterCount, 2)
+    assert.equal(inspected.totalWords, '雨落码头。钟声响起。'.length)
+
+    const missing = await inspectRecentWorkspace({ path: path.join(ws.root, '__missing_dir__'), title: '已移动', openedAt: '' })
+    assert.equal(missing.exists, false)
+    assert.equal(missing.chapterCount, 0)
+    assert.equal(missing.totalWords, 0)
   })
 })

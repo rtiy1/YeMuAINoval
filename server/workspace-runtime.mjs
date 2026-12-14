@@ -8,9 +8,9 @@
 //   - Tauri sidecar 由 Rust 壳注入 DESKTOP_DATA_DIR / STORY_DATA_FILE；
 //   - 本地服务用 scripts/desktop-start.mjs 的 DESKTOP_DATA_DIR（默认 .data/desktop）。
 // ---------------------------------------------------------------
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { openWorkspace, WorkspaceError } from './workspace-store.mjs'
+import { listChapters, openWorkspace, readWorkspaceMeta, readWorkspaceText, WorkspaceError } from './workspace-store.mjs'
 
 const RECENT_LIMIT = 12
 const RECENT_FILE = 'recent-workspaces.json'
@@ -52,8 +52,56 @@ async function writeRecent(items) {
   await rename(temp, target)
 }
 
-export async function getRecentWorkspaces() {
-  return readRecent()
+export async function inspectRecentWorkspace(item) {
+  const root = String(item?.path || '').trim()
+  const fallbackTitle = String(item?.title || path.basename(root) || root)
+  const base = {
+    path: root,
+    title: fallbackTitle,
+    openedAt: String(item?.openedAt || ''),
+    exists: false,
+    chapterCount: 0,
+    totalWords: 0,
+    genre: '',
+    status: '',
+    updatedAt: String(item?.openedAt || ''),
+  }
+  if (!root) return base
+  const info = await stat(root).catch(() => null)
+  if (!info?.isDirectory()) return base
+  const workspace = { root }
+  const [meta, listed] = await Promise.all([
+    readWorkspaceMeta(workspace).catch(() => null),
+    listChapters(workspace).catch(() => ({ chapters: [] })),
+  ])
+  const chapters = Array.isArray(listed?.chapters) ? listed.chapters : []
+  let totalWords = 0
+  const texts = await Promise.all(
+    chapters.slice(0, 500).map((chapter) => readWorkspaceText(workspace, chapter.path).catch(() => null)),
+  )
+  for (const file of texts) {
+    if (file?.content) totalWords += String(file.content).replace(/\s/g, '').length
+  }
+  const latestModified = chapters.reduce((latest, chapter) => {
+    const value = String(chapter.modifiedAt || '')
+    return value > latest ? value : latest
+  }, String(meta?.updatedAt || base.openedAt || ''))
+  return {
+    ...base,
+    title: String(meta?.title || fallbackTitle),
+    exists: true,
+    chapterCount: chapters.length,
+    totalWords,
+    genre: String(meta?.genre || ''),
+    status: String(meta?.status || ''),
+    updatedAt: latestModified || base.openedAt,
+  }
+}
+
+export async function getRecentWorkspaces({ inspect = true } = {}) {
+  const items = await readRecent()
+  if (!inspect) return items
+  return Promise.all(items.map((item) => inspectRecentWorkspace(item)))
 }
 
 export async function rememberWorkspace(root, title) {
