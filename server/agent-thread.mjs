@@ -325,7 +325,7 @@ export function threadConversation(thread, tasks) {
   const compactedTurnIds = new Set(thread?.compactedTurnIds || [])
   const completedTurns = (thread?.turns || [])
     .filter((turn) => taskMap.get(turn.taskId)?.status === 'completed' && !compactedTurnIds.has(turn.id))
-    .slice(-12)
+    .slice(-40)
   const batches = completedTurns.map((turn) => {
     const task = taskMap.get(turn.taskId)
     return turnConversationMessages(turn, task)
@@ -334,14 +334,16 @@ export function threadConversation(thread, tasks) {
   let messageCount = 0
   for (let index = batches.length - 1; index >= 0; index -= 1) {
     const batch = batches[index]
-    if (selected.length && messageCount + batch.length > 24) break
+    if (selected.length && messageCount + batch.length > 80) break
     selected.unshift(batch)
     messageCount += batch.length
   }
   return selected.flat()
 }
 
-const DEFAULT_COMPACTION_RESERVE_TOKENS = 16384
+export const DEFAULT_CONTEXT_WINDOW = 200_000
+export const DEFAULT_COMPACTION_RESERVE_TOKENS = 32_768
+export const DEFAULT_AUTO_COMPACTION_SOFT_CAP_TOKENS = 200_000
 
 export const DEFAULT_THREAD_COMPACTION_SETTINGS = Object.freeze({
   enabled: true,
@@ -349,7 +351,7 @@ export const DEFAULT_THREAD_COMPACTION_SETTINGS = Object.freeze({
   thresholdPercent: -1,
   thresholdTokens: -1,
   reserveTokens: null,
-  keepRecentTokens: 20000,
+  keepRecentTokens: 48_000,
 })
 
 function finiteNumber(value, fallback) {
@@ -371,7 +373,7 @@ export function normalizeThreadCompactionSettings(value) {
 
 export function resolveThreadCompactionThreshold(contextWindow, value) {
   const settings = normalizeThreadCompactionSettings(value)
-  const safeWindow = Math.max(2, finiteNumber(contextWindow, 100000))
+  const safeWindow = Math.max(2, finiteNumber(contextWindow, DEFAULT_CONTEXT_WINDOW))
   if (settings.thresholdTokens > 0) {
     return Math.min(safeWindow - 1, Math.max(1, Math.floor(settings.thresholdTokens)))
   }
@@ -388,7 +390,13 @@ export function resolveThreadCompactionThreshold(contextWindow, value) {
   const reserve = defaultReserveIsImpossible || configuredReserve >= safeWindow
     ? proportionalReserve
     : configuredReserve
-  return Math.max(0, Math.min(safeWindow - 1, safeWindow - reserve))
+  const windowThreshold = Math.max(0, Math.min(safeWindow - 1, safeWindow - reserve))
+  // 现代 1M+ 模型默认在 200K 附近进入滚动压缩，兼顾长篇注意力质量、响应速度与长上下文阶梯成本；
+  // 用户显式指定阈值、比例或预留空间时不受此软上限限制。
+  if (settings.reserveTokens == null && windowThreshold > DEFAULT_AUTO_COMPACTION_SOFT_CAP_TOKENS) {
+    return DEFAULT_AUTO_COMPACTION_SOFT_CAP_TOKENS
+  }
+  return windowThreshold
 }
 
 function estimateConversationTokens(messages) {
@@ -396,7 +404,7 @@ function estimateConversationTokens(messages) {
 }
 
 export function threadCompactionPlan(thread, tasks, {
-  contextWindow = 100000,
+  contextWindow = DEFAULT_CONTEXT_WINDOW,
   compaction = DEFAULT_THREAD_COMPACTION_SETTINGS,
   force = false,
 } = {}) {
@@ -414,7 +422,7 @@ export function threadCompactionPlan(thread, tasks, {
     return { turn, messages, tokens: estimateConversationTokens(messages) }
   })
   const messages = turnBatches.flatMap((batch) => batch.messages)
-  const safeWindow = Math.max(2, finiteNumber(contextWindow, 100000))
+  const safeWindow = Math.max(2, finiteNumber(contextWindow, DEFAULT_CONTEXT_WINDOW))
   const thresholdTokens = resolveThreadCompactionThreshold(safeWindow, settings)
   const summaryTokens = text(thread?.contextSummary) ? Math.ceil(text(thread.contextSummary).length / 2.2) : 0
   const estimatedTokens = summaryTokens + estimateConversationTokens(messages)

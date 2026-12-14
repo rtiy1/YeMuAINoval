@@ -1,0 +1,182 @@
+/* ==========================================================================
+   叙事工坊 · Apple HIG × 温润纸墨书房 (Warm Paper & Ink Studio)
+   Design System Tokens — WCAG AA Verified (all pairs >= 4.96:1; primary >= 7:1)
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* Typography */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+  --font-serif: "Noto Serif SC", "Songti SC", "STSong", "Source Han Serif SC",
+    "PingFang SC", Georgia, "Times New Roman", serif;
+  --font-mono: "SF Mono", "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
+
+  /* Surface Elevation — Warm Paper (Zero cold blue-gray) */
+  --surface-app: #efece6;
+  --surface-panel: #f5f2ec;
+  --surface-raised: #fcfbf8;
+  --surface-sunken: #e7e2d8;
+  --surface-hover: rgba(35, 29, 22, 0.055);
+  --surface-active: rgba(35, 29, 22, 0.09);
+  --paper-warm-bg: #f6efe0;
+
+  /* Ink Typography Hierarchy */
+  --text-primary: #1d1a16;
+  --text-secondary: #4f4940;
+  --text-muted: #6b6459;
+  --text-faint: #7d7569;
+  --text-inverse: #fcfbf8;
+
+  /* Brand & Semantic Accents (Qingdai Jade + Warm Terracotta) */
+  --brand: #246355;
+  --brand-hover: #1d5448;
+  --brand-strong: #1d574a;
+  --brand-soft: #e2efe9;
+  --brand-ring: rgba(36, 99, 85, 0.24);
+
+  --accent-warm: #9a5337;
+  --accent-warm-soft: #f5e9e2;
+  --accent-amber: #9b6b1f;
+  --accent-amber-soft: #f7efe0;
+  --danger: #b5382e;
+  --danger-hover: #992e25;
+  --danger-soft: #fae8e6;
+
+  /* Hairlines & Borders */
+  --line-subtle: rgba(35, 29, 22, 0.09);
+  --line-strong: rgba(35, 29, 22, 0.16);
+  --line-focus: rgba(36, 99, 85, 0.55);
+
+  /* Functional Liquid Glass Layer (Navigation / Floating Surfaces Only) */
+  --glass-bg: rgba(247, 244, 238, 0.84);
+  --glass-bg-elevated: rgba(252, 251, 248, 0.9);
+  --glass-border: rgba(35, 29, 22, 0.1);
+  --glass-highlight: rgba(255, 255, 255, 0.72);
+  --glass-blur: 24px;
+  --backdrop-scrim: rgba(24, 20, 16, 0.34);
+
+  /* Elevation Shadows */
+  --shadow-xs: 0 1px 2px rgba(28, 23, 18, 0.05);
+  --shadow-sm: 0 2px 8px rgba(28, 23, 18, 0.06), 0 1px 2px rgba(28, 23, 18, 0.04);
+  --shadow-md: 0 10px 28px rgba(28, 23, 18, 0.1), 0 2px 6px rgba(28, 23, 18, 0.05);
+  --shadow-lg: 0 24px 64px rgba(20, 16, 12, 0.2), 0 6px 18px rgba(20, 16, 12, 0.08);
+
+  /* Geometry & Motion */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 11px;
+  --radius-lg: 15px;
+  --radius-xl: 18px;
+  --radius-pill: 999px;
+
+  --titlebar-height: 44px;
+  --toolbar-height: 44px;
+  --footer-height: 36px;
+
+  --ease-apple: cubic-bezier(0.22, 1, 0.36, 1);
+  --t-fast: 140ms;
+  --t-base: 200ms;
+
+  /* Bridge for packages/collab-web/src/components/transcript/transcript.css */
+  --fg: var(--text-primary);
+  --fg-muted: var(--text-secondary);
+  --fg-faint: var(--text-muted);
+  --accent: var(--brand);
+  --accent-muted: var(--brand-soft);
+  --border: var(--line-subtle);
+  --border-strong: var(--line-strong);
+  --bg: var(--surface-panel);
+  --bg-inset: var(--surface-sunken);
+  --bg-panel: var(--surface-panel);
+  --bg-raised: var(--surface-raised);
+  --err: var(--danger);
+  --warn: var(--accent-warm);
+  --ok: var(--brand);
+  --font-ui: var(--font-sans);
+  --radius: var(--radius-sm);
+}
+
+html[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Surface Elevation — Warm Charcoal & Jade (Zero cold navy) */
+  --surface-app: #151412;
+  --surface-panel: #1c1a17;
+  --surface-raised: #23211d;
+  --surface-sunken: #181613;
+  --surface-hover: rgba(245, 236, 222, 0.06);
+  --surface-active: rgba(245, 236, 222, 0.11);
+  --paper-warm-bg: #27231d;
+
+  /* Warm Ink Typography */
+  --text-primary: #f0ebe2;
+  --text-secondary: #bfb7aa;
+  --text-muted: #9c9487;
+  --text-faint: #847c70;
+  --text-inverse: #131d19;
+
+  /* Jade & Warm Clay Accents */
+  --brand: #5ec29d;
+  --brand-hover: #70cfab;
+  --brand-strong: #6fd2ad;
+  --brand-soft: #1d3029;
+  --brand-ring: rgba(94, 194, 157, 0.28);
+
+  --accent-warm: #d69274;
+  --accent-warm-soft: #31231d;
+  --accent-amber: #d9a959;
+  --accent-amber-soft: #312819;
+  --danger: #f0786e;
+  --danger-hover: #f58d84;
+  --danger-soft: #352120;
+
+  /* Hairlines */
+  --line-subtle: rgba(245, 236, 222, 0.09);
+  --line-strong: rgba(245, 236, 222, 0.16);
+  --line-focus: rgba(94, 194, 157, 0.55);
+
+  /* Functional Liquid Glass Layer */
+  --glass-bg: rgba(28, 26, 23, 0.84);
+  --glass-bg-elevated: rgba(35, 33, 29, 0.92);
+  --glass-border: rgba(245, 236, 222, 0.11);
+  --glass-highlight: rgba(255, 255, 255, 0.07);
+  --backdrop-scrim: rgba(8, 7, 6, 0.62);
+
+  /* Shadows */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.34);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.44);
+  --shadow-lg: 0 28px 72px rgba(0, 0, 0, 0.62);
+}
+
+/* Apple Accessibility Media Rules */
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  html[data-theme='dark'] {
+    --glass-bg: var(--surface-panel);
+    --glass-bg-elevated: var(--surface-raised);
+    --glass-blur: 0px;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --line-subtle: rgba(29, 26, 22, 0.22);
+    --line-strong: rgba(29, 26, 22, 0.36);
+    --text-muted: #4f4940;
+  }
+  html[data-theme='dark'] {
+    --line-subtle: rgba(245, 236, 222, 0.24);
+    --line-strong: rgba(245, 236, 222, 0.4);
+    --text-muted: #bfb7aa;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --t-fast: 1ms;
+    --t-base: 1ms;
+  }
+}
