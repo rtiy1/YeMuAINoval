@@ -128,7 +128,7 @@ bun run desktop:tauri:dev
 bun run desktop:tauri:build
 ```
 
-CI 工作流 `.github/workflows/desktop-build.yml` 支持手动派发（默认仅构建 Windows，勾选 `macos` 时构建 macOS，产物保存在 Actions artifact）；推送 `v*` tag 自动构建 Windows + macOS 安装包，推送 `v*-win*` tag 仅构建 Windows，并在对应 tag 下自动创建/更新 GitHub Release 挂载 `.exe` / `.msi` / `.dmg` 安装包。
+CI 工作流 `.github/workflows/desktop-build.yml` 支持手动派发（默认仅构建 Windows，勾选 `macos` 时构建 macOS，产物保存在 Actions artifact）。正式版本使用不带后缀的 tag（如 `v0.1.0`），自动构建 Windows + macOS 并创建 GitHub Release；测试版本使用语义化预发布 tag（如 `v0.1.0-test.1`、`v0.1.0-rc.1`），仅构建 Windows 并发布为 Pre-release。Release 会自动挂载 `.exe` / `.msi` / `.dmg` 安装包。
 
 ## 🛠️ 内置 Story Skills（14 个）
 
