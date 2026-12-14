@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/app-icon.png" width="128" height="128" alt="叙事工坊图标" />
+
 # 叙事工坊 · YeMu AI Novel 🌙
 
 ![Version](https://img.shields.io/badge/version-0.1.0-blue.svg)
@@ -10,18 +12,43 @@
 
 **本地工作区优先的 AI 小说创作桌面应用 · 让「夜雨」陪你把想法持续写成作品**
 
-[特性](#-特性) • [工作区约定](#-本地工作区约定) • [快速开始](#-快速开始) • [桌面壳打包](#-桌面端打包) • [项目结构](#-项目结构) • [致谢](#-致谢)
+[界面预览](#-界面预览) • [特性](#-特性) • [工作区约定](#-本地工作区约定) • [快速开始](#-快速开始) • [桌面壳打包](#-桌面端打包) • [项目结构](#-项目结构) • [致谢](#-致谢)
 
 </div>
 
 ---
 
+## 🖼️ 界面预览
+
+<div align="center">
+
+<img src="docs/screenshots/workspace.png" width="880" alt="写作工作台：章节目录、正文编辑器与夜雨 AI 助手三栏布局" />
+
+<sub>写作工作台 · 无边框一体化标题栏 + 章节目录 / 正文编辑器 / 夜雨 AI 助手三栏布局（Windows 桌面端实拍）</sub>
+
+<br /><br />
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/settings-context-light.png" alt="生成与上下文设置（浅色纸墨）" /></td>
+    <td><img src="docs/screenshots/settings-context-dark.png" alt="生成与上下文设置（深色夜灯）" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>生成与上下文 · 浅色纸墨</sub></td>
+    <td align="center"><sub>1M 上下文档位与压缩策略预设 · 深色夜灯</sub></td>
+  </tr>
+</table>
+
+</div>
+
 ## ✨ 特性
 
 - 📂 **文件夹即作品** — 打开任意本地文件夹即打开一本书，`正文/`、`大纲/`、`设定/`、`追踪/`、`参考资料/` 下的 Markdown 就是唯一真相，可随时用 VS Code、Obsidian、Typora 等任意编辑器同时修改
-- 🖥️ **纯本地桌面应用（Tauri v2 + Bun sidecar）** — 免登录、无 PostgreSQL、无 Redis、无 Docker、无社区技能市场；内置原生菜单栏、快捷键、文件夹拖入即打开、窗口尺寸/位置记忆、原生文件夹/保存对话框与文件管理器定位
+- 🖥️ **纯本地桌面应用（Tauri v2 + Bun sidecar）** — 免登录、无 PostgreSQL、无 Redis、无 Docker、无社区技能市场；无边框一体化标题栏、命令面板（`Ctrl+K`）、文件夹拖入即打开、窗口尺寸/位置记忆、原生文件夹/保存对话框与文件管理器定位
+- 🎨 **Apple HIG × 纸墨设计语言** — 浅色纸墨 / 深色夜灯双主题（WCAG AA 对比度），三栏可拖拽与独立折叠、专注模式、暖纸护眼与段首缩进等写作辅助
 - 🔄 **外部修改自动同步** — 切回应用窗口时自动与磁盘章节和当前章正文对账；编辑器无未保存改动时自动同步外部改动，存在未保存编辑时保留本地内容并提示
 - 🤖 **小说专用 Agent「夜雨」** — 以 `Thread → Turn → Item` 流式渲染回复、思考摘要、工具卡片与结构化追问；提供 `glob`、`grep`、`read/write/edit_story_file`、`run_local_shell` 等 10 个工作区工具与 14 个内置 Story Skills
+- 📏 **为 1M 上下文时代调校** — 自动识别模型窗口（未知代理兜底 200K，最高 2M）；默认在 200K 甜点区触发滚动摘要并保留最近 48K 原文，兼顾长篇连贯、响应速度与成本，也可一键切换「百万长记忆 / 全窗满载 / 轻量省费」预设
 - 🧠 **随书持久化结构化状态** — 伏笔、六类作品长期记忆、人物关系图、写作统计与章节历史快照全部落盘在 `<工作区>/.yemu/`，复制文件夹即完整备份
 - 🔐 **本地密钥隔离** — 支持 OpenAI 兼容与 Anthropic（Claude）双格式自定义代理，API Key 使用应用数据目录的持久化 `AUTH_SECRET`（AES-256-GCM）加密存储，绝不写入可分享的作品文件夹
 - 📦 **精简运行时（~40 MB）** — 打包脚本只提取服务端与小说 Agent 实际依赖的包并自动执行脱离仓库的独立启动自检
@@ -101,7 +128,7 @@ bun run desktop:tauri:dev
 bun run desktop:tauri:build
 ```
 
-CI 工作流 `.github/workflows/desktop-build.yml` 支持手动派发（默认仅构建 Windows，勾选 `macos` 时构建 macOS）以及推送 `v*` tag 自动构建 Windows + macOS 安装包。
+CI 工作流 `.github/workflows/desktop-build.yml` 支持手动派发（默认仅构建 Windows，勾选 `macos` 时构建 macOS）；推送 `v*` tag 自动构建 Windows + macOS 安装包，推送 `v*-win*` tag 仅构建 Windows。
 
 ## 🛠️ 内置 Story Skills（14 个）
 
@@ -127,11 +154,12 @@ bun run desktop:runtime:verify
 ```
 YeMuAINoval/
 ├── src/                         # React + Vite 创作工作台前端与 Agent 边界
-│   ├── App.jsx                  # 工作台、编辑器、工作区选择页与桌面事件接入
+│   ├── App.jsx                  # 应用外壳：路由、主题、桌面事件接入
+│   ├── ui/                      # 模块化界面（标题栏、编辑器、AI 助手、设置、命令面板…）
+│   ├── styles/                  # tokens.css 设计令牌 + studio.css 组件样式
 │   ├── agent-editor.jsx         # Thread / Turn / Item 流式渲染
 │   ├── agent-runtime.ts         # 小说 Agent 运行时（10 个纯 JS 工作区工具）
 │   ├── platform.mjs             # 桌面壳 / 浏览器平台桥接与偏好持久化
-│   ├── workspace.css            # 工作区选择页与拖拽遮罩样式（跟随明暗主题）
 │   └── prompts/                 # 静态模型提示词
 ├── server/                      # 本地 Bun + Express 服务端
 │   ├── index.mjs                # HTTP 路由与 SSE 流
@@ -143,7 +171,8 @@ YeMuAINoval/
 │   ├── secrets.mjs              # 本地模型 Key AES-256-GCM 加密
 │   └── store.mjs                # 应用数据目录运行时状态（会话/任务/模型配置）
 ├── src-tauri/                   # Tauri v2 桌面壳（Rust）
-│   ├── src/main.rs              # sidecar 托管、原生菜单、拖拽打开、窗口状态记忆
+│   ├── src/main.rs              # sidecar 托管、无边框窗口、拖拽打开、窗口状态记忆
+│   ├── icons/                   # 应用图标（PNG / ICO / ICNS）
 │   ├── capabilities/default.json# 本地服务白名单与系统能力权限
 │   └── tauri.conf.json          # 精简运行时资源与打包配置
 ├── skills/                      # 内置 Story Skills
