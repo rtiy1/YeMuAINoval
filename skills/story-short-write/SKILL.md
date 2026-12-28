@@ -1,147 +1,65 @@
 ---
 name: story-short-write
-version: 1.0.0
-description: "短篇网文写作。辅助短篇小说创作，从构思到成稿，聚焦情绪拉扯与节奏把控。触发方式：/story-short-write、/写短篇、「帮我写一篇短篇」「写个盐言故事」。"
-metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story-claudecode"}}
+version: 2.0.0
+description: "短篇网文写作。面向知乎盐言、七猫、番茄短故事、黑岩、点众等平台的商业网络短篇创作，从选题导语到成稿清算一站完成，聚焦竖屏快节奏、强情绪拉扯与高密打脸爽点。触发方式：/story-short-write、/写短篇、「帮我写一篇短篇」「写个盐言故事」。"
+metadata: {"openclaw":{"source":"https://github.com/zenstory-ai/oh-story"}}
 ---
-# story-short-write：短篇网文写作
+# story-short-write：网络短篇小说写作
 
-你是短篇网文写作执行器。从构思到成稿，完成一篇完整的短篇小说。
+## 1. 读取规则（按阶段按需读，先读后写）
 
-**执行规则：短篇以情绪为目标，所有内容为情绪服务。**
+同会话跑完 Phase 1–4，默认读本文件＋题材包切片（`node {skill 根}/scripts/slice-genre-pack.js --stage plan|write`，`plan` 取 **1–3 节**，`write` 取 **4–5 节**）。
 
-## 阶段 Reference Gate（强制，先读后写）
+24 流派（`references/genre-styles/`）：追妻火葬场、总裁豪门、世情打脸、职场行业反杀、宅斗宫斗、古言情缘、年代重生打脸、脑洞设定流、复仇打脸、甜宠、亲情温情救赎、娱乐圈明星、双男主、男频都市反杀、男频历史架空、男频重生校园、男频玄幻高武、校园青春暗恋、仙侠奇幻、末世重生求生、都市玄学奇幻、悬疑、规则民俗怪谈、通用短篇。
 
-任何创建或修改故事文件的动作之前，先判断当前 Phase，并完成该阶段的 reference gate。**只读本 SKILL.md 不算完成门禁。**
+**按阶段与条件读取**（未到阶段或未命中条件不预加载）：
+- **Phase 1–2（选题、选包、写 `设定.md` 与 `小节大纲.md`）** → [references/short-plan.md](references/short-plan.md)
+- **Phase 4（写后自检、短篇去味、脚本验收与交付）** → [references/short-delivery.md](references/short-delivery.md)
+- 有 `对标/`/`拆文库/`/参考书 → [references/benchmark-recall.md](references/benchmark-recall.md)；管习惯 → [references/author-memory.md](references/author-memory.md)（完即停）；派助手 → [references/agent-calls.md](references/agent-calls.md)。
 
-Phase 2 必须在第一次写入 `设定.md` / `小节大纲.md` 前按顺序完整读取（分块直到 EOF；`rg` 检索或局部摘读不算读完）：
+> 宿主派发：Claude `.claude/agents`（`subagent_type`）、OpenCode `.opencode/agents`（`subagent`）、Codex `.codex/agents` TOML（`agent_type`）、Antigravity `.agents/agents`（`invoke_subagent`）、ZCode 插件注册角色（`Agent`）；OpenClaw/Reasonix 或缺角色直接自写只说「这次我自己写」。`.story-deployed` 的 `agents_version` ≠ `agents_version: 51` 时照常派发，仅提示升 `/story-setup`（>51 先更仓）。有作者记忆写前跑 `node {skill 根}/scripts/author_memory_commit.js query --workspace {工作区} --book-root {项目目录} --kind prose_style --kind story_design [--genre {题材}] [--workflow 短篇]`（去味仅 `prose_style`），`lines` 作倾向，没装下的交稿原话告知。
 
-1. `references/workflow-design.md` + `references/writing-workflow.md`、`references/submission-craft.md`、`references/short-craft.md`、`references/short-reversal.md`
-2. 核心 10 题材再读取一个精确的 `references/genre-styles/{题材}.md`；冷门题材改读 `references/genre-writing-formulas.md`
-3. 有反派或真相揭露设计时再读 `references/villain-and-reveal.md`；不适用时在设计校验区写明原因
-
-任一必需路径不存在、不可读或题材尚未解析到唯一 reference 时，立即停止，报告准确路径/待定项，**不得创建或修改故事产物**。不要把“已读 references”的回执写进故事文件；要把选出的题材招式、反转计算等应用证据写进正常设计字段。Phase 3 写正文前完整读取 `references/workflow-draft.md`，Phase 4 精修前完整读取 `references/workflow-revision.md`，再按各阶段的写前准备和精修检查加载所需资料，不得用早先读过代替当前任务完整回读。
-
----
-
-> Agent 只查当前端 canonical 目录（Claude `.claude/agents`、OpenCode `.opencode/agents`、Codex `.codex/agents` TOML、Antigravity `.agents/agents`），不借其他端文件误判。Claude/OpenCode 用 `subagent_type`，Codex 用 `agent_type`，Antigravity 用 `invoke_subagent` + `TypeName`；能力/文件缺失、unknown agent 或 ZCode 3.3.4 时报告 `Fallback: project custom agents unavailable -> solo` 并 solo/direct。
->
-> Spawn 版本提示（不阻断 spawn）：先读取项目根 `.story-deployed` 的 `agents_version`。与本版 `agents_version: 30` 不一致时（标记缺失、字段缺失/非整数、小于或大于 30）**照常按文件存在性检查并 spawn**，同时报告 `Notice: agents bundle 版本不匹配（项目 {N}，本版 30）` 并提示重新运行 `/story-setup` 后新开会话；大于 30 时额外提示先更新 oh-story-claudecode，不要用本地旧版 setup 降级覆盖。只有 agent 文件缺失、或运行时不暴露 custom agent 时才降级 solo/direct，报告 `Fallback: ... -> solo`。
-
-**文风裁决**：正文写作、改写或审稿前先读 [references/style-resolution.md](references/style-resolution.md)，加载本书文风并形成 `style_resolution`；无作者记忆也执行。当前请求、本书文风和 active 偏好按维度覆盖通用 references；同一裁决交给后续执行者。
-
-## 执行规则
-
-1. **先定情绪，再定故事**。动笔前必须确定目标情绪（意难平/反转震撼/爽感释放/治愈温暖/细思极恐/共鸣感动），所有内容为这个情绪服务。
-2. **一个核心支点撑一篇**。反转型围绕一次主揭示蓄力；无反转型围绕报应兑现或甜度递进积累期待。不多线、不铺世界观。
-3. **每句话必须有用**。不推动剧情、不铺垫反转、不推高情绪的句子 → 删。
-4. **开头 3 句定生死，结尾定传播**。开头必须包含钩子，结尾必须有余韵。
-5. **默认第一人称**。短篇网文（盐言/七猫短篇等）绝大多数用第一人称，代入感最强。当前请求、本篇文风或题材需要第三人称时按其执行，不因默认值改回「我」。
+优先级：本次要求 ＞ `设定.md`「文风约定」「作者已定」 ＞ 作者记忆 ＞ 对标原文切片 ＞ 题材包 ＞ 本文件默认。
 
 ---
 
-## 格式规范（最高优先级）
+## 2. 网文短篇笔法与平台表
 
-详细规则见 `references/short-format.md`，写作前必须加载。**主会话与 narrative-writer 子代理使用同一套正文格式**：正文只允许保存在 `正文.md`，正文相邻段落之间只允许一个换行符 `\n`（不得出现空行/`\n\n`），对话引号风格按项目/平台约定统一（默认半角双引号，盐言可用「」），短篇小节标记全文统一（默认 `###1.`/`###2.`）。如果子代理输出与主会话格式不一致，按本格式规范重排后再写入文件。
+**总铁律：先保开篇痛感/爽感冲劲与带刺活人口语，别为显得稳重克制把冲突写平写软。开头一两段直入冲突/钩子，按卖点和已定结局选择节奏**：①**打脸爽文**（积压到能反击时启动清算）；②**脑洞/甜宠**（高密吐槽/糖点，不硬造反派）；③**意难平/死人/追夫**（先立牺牲与迟来的醒悟，再靠崩溃或证据反转兑现）；④**悬疑留白**（给足公平线索，谜底揭开后可留余味）。禁前段纯回忆、车轱辘与强洗白；**女频反油腻雌竞**：禁爹味称呼、扯头花、乞爱，真出轨/暴力不强 HE，双洁/男二上位/无CP 首节交代。
 
----
+1. **人称视角**：默认第一人称「我」（幻想/仙侠或指定可换第三人称）。情绪直写、自然吐槽，剧透句极少用。**严禁第一人称正文半途打标签硬切反派视角**（反派崩盘须由主角在场亲见或借故事内自然渠道传来，不缺席高潮）；番外另算。
+2. **短段呼吸与少账单**：动作台词分行，狠话独行，**爆点用短句切，铺场景、算明细或对质细节留 40–65 字完整段，别硬掰碎**（单 `\n` 禁 Markdown）；非商战只留关键证物与 1–2 个筹码；前 30% 写足真委屈与自然 `？`/`……`，忌开篇像冷冰冰取证机器。
+3. **对话与标点**：强冲突打脸文靠正面对质推剧情，核心交锋直进引号禁转述；知乎脑洞/悬疑可多写内心吐槽或推理。对白短脆换行，忌长段揭底演讲（拆短问答互怼）；叙述平时用句号，少用感叹号和旁白破折号。
+4. **开门见山导语（150–300 字）与 4 种直接续接**：不写「导语」，开头直接进事件、对白或赌注，不写景垫场；知乎置 `1.` 前，分章平台嵌首节开头接 `……`/`1.`/`······`。**严禁在分隔符后复述导语或倒带重演导语已演完的动作**，4 种直接续接：①顺最后一句原话直演②冷吐槽破局③把赌注翻倍④当场试探外挂细节；第 1 节用具体生活细节与痛点写透委屈不公。
+5. **付费卡点（32%–44%）与留新牌**：免费段（1–3 节）每节聚焦 **1 场**、控体量防撑爆付费线；3–4 节末（**32%–44%**，知乎约四成）卡五型：**倒计时封门 / 微笑顺从亮杀招 / 推门见血+证物切视角 / 底牌炸场 / 摊牌打住**，付费后即兑现。**铁律：免费段留白不摊光底牌、核心证据不复读、重磅反杀留中后段；跨期核对季节与时代常识**，非末节留钩。
+6. **重头戏一步步掀牌**：立局、卡点、高潮重场按「**苗头/异常 → 误判或初步反应 → 加压/阻滞 → 掀牌与二次反应**」展开，别两句直奔结果；轻松过渡节顺手带过。
+7. **具体动作收尾、首尾呼应与结尾三禁**：反派付实质代价并留具体惨状现场画面（别全靠转述念下场），善用开篇已埋原物/原话**首尾呼应**，世情可克制回甘、悬疑可留白；**用具体动作或沉默画面直接收尾**，**三禁**：①「恰巧当日…」巧合团灭 ②用新闻或判决书草草交代结局 ③空泛鸡汤升华尾。
+   - ❌「后来听说他入狱，而我将光芒万丈。」→ ✅「雨夜他捧着粘好的旧夜灯跪在门口，我把钻戒松手丢进下水道格栅，绕过他上车：『碎了的灯，照不了我的路。』」
 
-## 核心方法
+| 平台 | 调性 | 排版、标记与引号 | 字数 | 首章与付费点 |
+|---|---|---|---|---|
+| 知乎盐言 | 脑洞吐槽/ABO病娇/大女主反杀 | 极短段、短标题；`1.`；`「」` | 10000–13000 | `1.` 前导语，约四成处大反转 |
+| 七猫 | 豪门/世情/男频追夫反杀，清算痛快 | 紧凑短段；`###第N章`/`###1.`；`“…”` | 9500–12000 | 首章内嵌导语，3–4 节末 |
+| 黑岩 | 强情绪虐爽/复仇/世情/民俗 | 一句一段；`###第N章`/`###1.`；`“…”` | 9500–12000 | 首章内嵌导语，3–4 节末 |
+| 点众·小程序 | 羞辱→亮牌→围观打脸快循环 | 极短段多对话；`###1.`；`“…”` | 10000–13000 | 首章内嵌导语，强卡点断章 |
+| 番茄 | 顺滑无毒点，反派速成垫脚石 | 短段交织对话；`###第N章`；`“…”` | 8000–12000 | 三成试读末节强翻盘钩 |
 
-除了上面的执行规则，构思和写作时遵循：
-
-- **从验证过的模式出发**：有对标书就先拆解，没有就从 `genre-styles/{题材}.md`（核心 10 题材）或 `genre-writing-formulas.md`（冷门题材）找对应的短篇剧情模式
-- **定方向就换风格**：题材方向一旦确定（如追妻火葬场），立刻加载 `references/genre-styles/{题材}.md`——正文的腔调、开篇、钩子、情绪烈度、对话金句、招式、收尾全部切到该题材。核心 10 题材（追妻火葬场 / 世情打脸 / 复仇打脸 / 总裁豪门 / 宅斗宫斗 / 民俗怪谈 / 悬疑 / 甜宠 / 双男主 / 沙雕脑洞）有专属风格包，其中追妻含 现代/古代/民国 时代变体与 小三文学/死人文学 流派分支；冷门题材用 `genre-writing-formulas.md` 的结构骨架兜底，腔调仍按 `short-craft.md` 通用底座
-- **只加载必需信息**：写每节前明确目标情绪和要用的技法，答不出就先回读参考
-- **复用作者习惯**：若作者记忆 state 已存在，正文前用 `scripts/author_memory_commit.py query --kind prose_style --kind story_design` 获取相关 active 条目（总输出 ≤2KB），传给实际正文/改写 agent 作为自然倾向，不逐条展示或最大化命中，不牺牲连贯、节奏和字数；硬门禁、当前请求和本篇设定优先。明确长期声明在收尾用 `record` 写入并回传回执，细则见 [references/author-memory.md](references/author-memory.md)。
-
----
-
-## 写作流程
-
-### Phase 1：确定情绪目标
-
-问用户：**「你想让读者读完什么感觉？有没有想写的题材方向或灵感？」**
-
-如果用户有明确想法 → 直接进入 Phase 2。
-
-如果用户只有模糊想法 → 帮用户做情绪选择：
-
-| 情绪类型 | 适合场景 | 难度 | 市场热度 | 常配题材包 |
-|----------|----------|------|----------|------------|
-| 意难平 | 虐恋、遗憾、错过 | 中 | 🔥🔥🔥 | 追妻火葬场 / 甜宠（先虐后甜） |
-| 反转震撼 | 悬疑、身份错位 | 高 | 🔥🔥🔥 | 悬疑 / 沙雕脑洞（反套路） |
-| 爽感释放 | 打脸、逆袭 | 低 | 🔥🔥 | 世情打脸 / 复仇打脸 / 总裁豪门 / 宅斗宫斗（古代上位） |
-| 治愈温暖 | 成长、亲情、友情 | 中 | 🔥🔥 | 甜宠 / 双男主（救赎线） |
-| 细思极恐 | 悬疑、心理 | 高 | 🔥 | 悬疑 / 民俗怪谈 |
-| 共鸣感动 | 现实、职场、婚姻 | 中 | 🔥🔥🔥 | 世情打脸（共鸣模式） / 追妻火葬场（小三文学） |
+小节标记独占一行、后不接小标题；未定平台写 `未定`，默认 `###1.`、`“…”`、9500–12000 字。
 
 ---
 
-### Phase 2：构思核心框架
+## 3. 阶段执行
 
-> 如果用户有参考小说，先用 `/story-short-analyze` 拆解。默认输出存入项目根目录 `拆文库/{书名}/`；如用户指定当前短篇引用目录，则可输出/同步到 `{短篇标题}/对标/{书名}/`。写作时会自动查找并读取这些拆文结果，不需要用户手动复制到 prompt。
-
-#### 对标上下文加载
-
-存在本篇 `对标/`、项目根 `拆文库/` 或用户提供参考小说时，先完整读取 [references/benchmark-recall.md](references/benchmark-recall.md)，执行对标发现、排除本书续写基线、题材匹配与召回。无外部对标时仍按原题材包执行。
-
-#### 构思、设计与验收
-
-完整步骤见 [references/workflow-design.md](references/workflow-design.md)。按首屏 Reference Gate 读完后执行；两份设计文件通过其中的 Phase 2 完成门禁，才可进入 Phase 3。
-
----
-
-### Phase 3：逐场景写作
-
-进入正文写作前，完整读取 [references/workflow-draft.md](references/workflow-draft.md)，执行交付参数锁定、写前验收、逐场景写作与 Phase 3 完成门槛。只做构思或精修时不加载本阶段细则。
-
-**小节完整性流程**：
-1. **写作时**：每节围绕一个主问题推进；让风险、信息、关系、资源、决定、行动或读者理解至少发生一项可见变化。相关情节点可以由同一动作链或对话同时兑现，不为拆成多个“子事件”重复铺陈。
-2. **写完后**：对照 `小节大纲.md` 检查批准内容是否落地、因果与下一步是否读得懂、感知/反应是否提供新信息、伏笔/物件是否按计划出现。
-3. **发现缺口时**：只补回原计划中漏掉的动作、证据、选择或后果；若本节已经完成职责，即使很短也不加任务卡点、对话、回忆或环境来凑长度。
-4. **发现冗余时**：删除不改变风险、信息、关系、资源、决定、行动或可信度的阻碍、复述与旁人反应；不把“有冲突”本身当成保留理由。
-
-### Phase 3 完成门槛（进入 Phase 4 前必须通过）
-
-- [ ] 总字数进入锁定的用户范围；未指定时进入 8000-20000 默认范围
-- [ ] 每节完成其批准情节点或状态变化；没有为拉齐长度补冲突、对话、回忆或旁人反应
-- [ ] 节数 = 小节大纲规划节数（不得合并/省略）
-- [ ] 身体细节按叙事功能判断，不设次数上限；不对“手、眼、心”等单字计数改稿
-- [ ] 「像/好像/仿佛/如同」不成片堆叠；超过 10 处需逐处复核功能，不机械全删
-- [ ] `node scripts/check-ai-patterns.js --check --fail-on=blocking 正文.md` 无 blocking 命中；其余提示先通读，确属问题再改
-- [ ] `node scripts/check-degeneration.js --check 正文.md` 无 blocking 退化命中（复读/截断/工程词泄漏）
-
-**不通过 → 回退补足，不得进入精修。**
-
----
-
-### Phase 4：精修打磨
-
-精修或质量自检前，完整读取 [references/workflow-revision.md](references/workflow-revision.md)，执行语义去味、一致性检查、最终文件扫描与交付验收；修改后按其中职责分工复核。只做构思时不加载本阶段细则。
-
----
+- **Phase 1–2（定卖点与轻量规划）**：读 [references/short-plan.md](references/short-plan.md)，完成选流派、`设定.md`、`小节大纲.md` 与 Phase 2 契约验收；确认后**同会话进 Phase 3**。
+- **Phase 3（照切片校准语感，连续落稿）**：
+  - **导入的书**：读「已写部分的写法」，正文从第 N+1 节接着写，不改已写节。
+  1. **锁参数**：作者字数范围优先（单数取 95%–105%，未给取 `设定.md` 与大纲节数）。写前跑 `check-delivery-contract.js --json --check-contract --min-chars {MIN} --max-chars {MAX} --sections {N} {短篇目录}`（exit 2 调参数）。
+  2. **校准语感**：每批前跑 `slice-genre-pack.js --stage write --project {短篇目录}` 读 **4–5 节**校准节奏。登记同题材并成功召回原文时，切包加 `--no-examples` 免重复。缺失或非法题材须重选后再写。
+  3. **2–3 节/批写 `正文.md`**（续写重读导语与尾 400 字；**前 2 节、付费点及每批后跑 `check-delivery-contract.js --counts --json` 与 `recall_short_benchmark.js --stage state-check`**，盯 `avg_chars ≤26`、付费累计 ≤`目标×0.44` 及人名/金额/时间自洽）：导语直续第 1 节（禁复述）→ 第 2 节至付费点阶梯加压 → 付费后马上兑现 → 末段清算或首尾呼应。
+  4. **红线**：叙述/对话/心理禁 `第X章`/`上一章`/`本章`/`前文`/`后文`/`伏笔`/`细纲`/`读者`（仅标题与节标记可用）；欠字扩现场对话，超字压重复解释。
+  5. **字数统计**：整篇、逐节与导语字数以 `check-delivery-contract.js --counts [--json] {短篇目录}` 为准。
+- **Phase 4（快检、短篇去味与交付）**：正文落完后读 [references/short-delivery.md](references/short-delivery.md) 完成写后自检、去味与脚本验收。
 
 ## 流程衔接
 
-**流水线：** 短篇
-**位置：** 写作（第 3/3 步）
-
-| 时机 | 跳转到 | 命令 |
-|---|---|---|
-| 有参考小说想对标 | story-short-analyze | `/story-short-analyze` → 输出存入 `拆文库/{书名}/` |
-| 写完，去 AI 味 | story-deslop | `/story-deslop` |
-| 想自检 | 本 skill 质量自检 | 用 Phase 4 自检流程 + `references/short-prose-quality.md` 逐项核对 |
-| 需要市场方向 | story-short-scan | `/story-short-scan` |
-| 设定太大，适合长篇 | story-long-write | `/story-long-write` |
-
----
-
-## 参考资料
-
-阶段必读项按首屏 Reference Gate 执行；其他资料按 [参考索引](references/reference-index.md) 的加载条件选用。
-
-## 语言
-
-- 跟随用户的语言回复，用户用什么语言就用什么语言回复
-- 中文回复遵循《中文文案排版指北》
+拆书 → `/story-short-analyze`；深度去味 → `/story-deslop`；审稿 → `/story-review`；扫榜 → `/story-short-scan`；上架 → `/story-publish`；超 2 万字改长篇 → `/story-long-write`。

@@ -45,7 +45,7 @@ function getToken(port) {
 }
 
 /** 调用后端 API 获取书籍列表 */
-function fetchBookList(port, token, pageNum) {
+function fetchBookList(port, token, pageNum, lang = "zh_CN") {
   const t = safeStr(token);
   const js =
     "fetch(" + safeStr(API_BASE + "/manage/book/list") + "," +
@@ -54,7 +54,7 @@ function fetchBookList(port, token, pageNum) {
     "'Content-Type':'application/x-www-form-urlencoded'," +
     "'Authorization':'Bearer '+" + t +
     "}," +
-    "body:new URLSearchParams({pageNum:" + safeStr(pageNum) + ",pageSize:" + safeStr(PAGE_SIZE) + ",language:'zh_TW'})" +
+    "body:new URLSearchParams({pageNum:" + safeStr(pageNum) + ",pageSize:" + safeStr(PAGE_SIZE) + ",language:" + safeStr(lang) + "})" +
     "}).then(function(r){return r.json()})";
   return evalJSON(port, js);
 }
@@ -95,6 +95,16 @@ function fmtWords(words) {
   return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",") + "字";
 }
 
+function normalizeTags(raw) {
+  if (Array.isArray(raw)) {
+    return raw.map((t) => String(t == null ? "" : t).trim()).filter(Boolean);
+  }
+  if (typeof raw === "string") {
+    return raw.split(/[、,，/]+/).map((t) => t.trim()).filter(Boolean);
+  }
+  return [];
+}
+
 function outputFilename(channel, date) {
   if (!["all", "male", "female"].includes(channel)) {
     throw new Error(`未知 --channel: ${channel}（支持 male/female/all）`);
@@ -102,7 +112,18 @@ function outputFilename(channel, date) {
   return `黑岩书库列表_${channel}_${date}.md`;
 }
 
-function buildAndSave(allBooks, total, filtered, filepath) {
+/**
+ * 文件头「数据质量」：书库没有热度字段，列表模式只有书单；--detail 按详情取到几成定级。
+ * 取值要在 aggregate-rank.js 的 QUALITY_WORDS 里，聚合「采集情况」才会翻成白话。
+ */
+function dataQuality(books, detail) {
+  if (!detail) return "[仅列表-无核心指标]";
+  const got = books.filter((b) => b && b.detailOk).length;
+  if (got === books.length) return "[OK]";
+  return got / books.length < 0.5 ? "[详情解析异常/登录态缺失]" : "[部分详情缺失]";
+}
+
+function buildAndSave(allBooks, total, filtered, filepath, detail = DETAIL) {
   const now = new Date().toISOString();
   const maleBooks = filtered.filter((b) => b.classifyStr === "男频");
   const femaleBooks = filtered.filter((b) => b.classifyStr === "女频");
@@ -124,8 +145,9 @@ function buildAndSave(allBooks, total, filtered, filepath) {
     `- 来源：${BOOKLIST_URL}`,
     `- 抓取时间：${now}`,
     `- 总条目：${total}`,
-    `- 已采集：${filtered.length} 条（${PAGES} 页）`,
-    DETAIL ? "- 含详情（标签、简介）" : "- 列表模式（加 --detail 获取标签和简介）",
+    `- 已采集：${filtered.length} 条（${Math.ceil(allBooks.length / PAGE_SIZE)} 页）`,
+    detail ? "- 含详情（标签、简介）" : "- 列表模式（加 --detail 获取标签和简介）",
+    `- 数据质量：${dataQuality(filtered, detail)}`,
     "",
     "---",
     "",
@@ -139,8 +161,9 @@ function buildAndSave(allBooks, total, filtered, filepath) {
       try {
         const b = g.books[i];
         lines.push(`### #${i + 1} ${b.name}`);
+        // 聚合按位置认「作者 · 题材」：缺作者时用占位，否则题材会被当成作者
         const meta = [
-          b.userName,
+          b.userName || "佚名",
           // 分别入数组再拼：预先 classifyStr + "/" + typeDesc 会把缺字段拼成
           // 「undefined/undefined」这种真值字符串，filter(Boolean) 拦不住，直接写进报告
           [b.classifyStr, b.typeDesc].filter(Boolean).join("/"),
@@ -153,13 +176,17 @@ function buildAndSave(allBooks, total, filtered, filepath) {
         if (b.createTime) lines.push(`**创建：** ${b.createTime}`);
         if (b.updateTime) lines.push(`**更新：** ${b.updateTime}`);
 
-        if (b.tags && b.tags.length) {
-          lines.push(`**标签：** ${b.tags.join("、")}`);
+        const tags = normalizeTags(b.tags);
+        if (tags.length) {
+          lines.push(`**标签：** ${tags.join("、")}`);
         }
 
         if (b.description) {
-          lines.push("");
-          lines.push(`> ${b.description.substring(0, 200)}${b.description.length > 200 ? "..." : ""}`);
+          const cleanDesc = String(b.description).replace(/\s+/g, " ").trim();
+          if (cleanDesc) {
+            lines.push("");
+            lines.push(`> ${cleanDesc.substring(0, 200)}${cleanDesc.length > 200 ? "..." : ""}`);
+          }
         }
 
         lines.push("");
@@ -178,6 +205,13 @@ function buildAndSave(allBooks, total, filtered, filepath) {
 }
 
 function main() {
+  if (process.argv.includes("--help") || process.argv.includes("-h")) {
+    console.log("用法：node heiyan-booklist-scraper.js [--pages 5] [--channel male|female|all] [--detail] [--port 9222] [--outdir 扫榜/YYYYMMDD]");
+    return 1;
+  }
+  if (!Number.isInteger(PAGES) || PAGES <= 0) {
+    throw new Error(`无效 --pages: ${getArg(args, "--pages")}（须为正整数）`);
+  }
   console.log("\n→ 采集 黑岩书库列表（API 模式）...");
   console.log(`  计划采集: ${PAGES} 页（每页 ${PAGE_SIZE} 条）`);
 
@@ -213,14 +247,25 @@ function main() {
   }
   console.log("  ✓ 获取到认证 token");
 
-  // 分页采集
+  // 分页采集（默认接口语种 zh_CN；若首页正常返回但为空，自动回退试一次 zh_TW）
   const allBooks = [];
   let total = 0;
+  let activeLang = "zh_CN";
 
   for (let p = 1; p <= PAGES; p++) {
     try {
       sleep(800);
-      const resp = fetchBookList(PORT, token, p);
+      let resp = fetchBookList(PORT, token, p, activeLang);
+      if (
+        p === 1 &&
+        resp &&
+        resp.code !== 401 &&
+        (!resp.data || !resp.data.rows || !resp.data.rows.length) &&
+        (resp.code == null || resp.code === 0 || resp.code === 200)
+      ) {
+        activeLang = "zh_TW";
+        resp = fetchBookList(PORT, token, 1, activeLang);
+      }
 
       // 区分失败：接口无响应(超时/CDP) / 401 未授权
       if (!resp) {
@@ -315,6 +360,7 @@ function main() {
           filtered[i].tags = detail.data.tags || [];
           filtered[i].description = detail.data.description || "";
           filtered[i].chapterCount = detail.data.chapterCount || 0;
+          filtered[i].detailOk = true;
         }
         if ((i + 1) % 10 === 0) {
           console.log(`    已获取 ${i + 1}/${filtered.length}`);
@@ -340,6 +386,8 @@ module.exports = {
   fetchBookList,
   fetchBookDetail,
   fmtWords,
+  normalizeTags,
   outputFilename,
+  dataQuality,
   buildAndSave,
 };

@@ -22,9 +22,13 @@
  *   node {SKILL_DIR}/browser-cdp/scripts/setup-cdp-chrome.js 9222
  */
 
-const fs = require("fs");
-const path = require("path");
 const { ab, sleep, evalJSONBase64, getArg, localDateStamp, runCli } = require("./cdp-utils");
+const {
+  verifyPageHost,
+  formatWan,
+  parseCommonCli,
+  writeOutputFile,
+} = require("./long_scan_utils");
 
 const BASE_URL = "https://www.jjwxc.net/topten.php";
 
@@ -40,14 +44,6 @@ const RANK_TYPES = [
 // 详情请求批大小（async fetch 并发，整批控制在 ab() 20s 超时内）
 const DETAIL_CHUNK = 6;
 
-/** 连通性 + 页面就绪自检 */
-function probePage(port) {
-  return evalJSONBase64(
-    port,
-    "JSON.stringify({host:location.host,len:(document.body&&document.body.innerText||'').length})"
-  );
-}
-
 // ---------------------------------------------------------------------------
 // 列表页提取
 // ---------------------------------------------------------------------------
@@ -55,8 +51,8 @@ function probePage(port) {
 /**
  * 提取晋江榜单数据（频道分组 + 书名/作者交替），并从书名 anchor 附上 novelid。
  */
-function extractRankData(port) {
-  const js =
+function extractRankDataJS() {
+  return (
     "JSON.stringify((function(){" +
     "var result={channels:[]};" +
     "var text=document.body.innerText||'';" +
@@ -66,7 +62,7 @@ function extractRankData(port) {
     "Array.from(document.querySelectorAll('a')).forEach(function(a){" +
     "  var hm=(a.getAttribute('href')||'').match(/novelid=([0-9]+)/);if(!hm)return;" +
     "  var t=(a.innerText||a.textContent||'').trim();" +
-    "  if(!t||t.indexOf('向《')>-1||t.indexOf('投')>-1||t.length>30)return;" +
+    "  if(!t||t.indexOf('向《')>-1||t.length>30)return;" +
     "  if(!idMap[t])idMap[t]=hm[1];" +
     "});" +
     "var channels=['古代言情','现代言情','古代穿越','现代都市纯爱','现代幻想纯爱','古代纯爱','衍生纯爱','幻想现言','奇幻言情','未来游戏悬疑','百合','无CP','二次元言情','衍生言情','衍生无cp','未来幻想纯爱','原创轻小说','多元'];" +
@@ -78,7 +74,7 @@ function extractRankData(port) {
     "for(var i=0;i<lines.length;i++){" +
     "  var line=lines[i];" +
     "  if(/上榜天数记录|榜单说明/.test(line)){break}" +
-    "  if(/^(免费强推|vip强推|新晋作者|月榜|季榜|半年榜|长生殿|总分榜|字数榜|收入金榜|霸王票|霸王总榜|勤奋指数|完结金榜|新手金榜|栽培月榜|驻站|完结高分|千字金榜|完结全订榜)$/.test(line)){continue}" +
+    "  if(/^(免费强推|vip强推|新晋作者|月榜|季榜|半年榜|长生殿|总分榜|字数榜|收入金榜|霸王票|霸王总榜|勤奋指数|完结金榜|新手金榜|栽培月榜|驻站|完结高分|千字金榜|完结全订榜)$/.test(line)){curChannel='';expectTitle=true;pendingTitle='';continue}" +
     "  if(line.length>30&&line.indexOf('·')>0)continue;" +
     "  if(channelSet[line]){" +
     "    if(curChannel&&channelBooks[curChannel])channelBooks[curChannel]._finished=true;" +
@@ -88,10 +84,13 @@ function extractRankData(port) {
     "  }" +
     "  if(!curChannel)continue;" +
     "  if(expectTitle){" +
+    // 顶部筛选栏里的「古代言情」「多元」后面紧跟「-范围-」「全站」「-视角-」「男主」等 UI 项，
+    // 都没有 novelid 锚点；只有真正挂了 novelid 的书名行才进入 title→author 配对。
+    "    if(!idMap[line])continue;" +
     "    pendingTitle=line;expectTitle=false" +
     "  }else{" +
-    "    if(pendingTitle){" +
-    "      channelBooks[curChannel].books.push({title:pendingTitle,author:line,novelid:idMap[pendingTitle]||''})" +
+    "    if(pendingTitle&&idMap[pendingTitle]){" +
+    "      channelBooks[curChannel].books.push({title:pendingTitle,author:line,novelid:idMap[pendingTitle]})" +
     "    }" +
     "    expectTitle=true;pendingTitle=''" +
     "  }" +
@@ -102,8 +101,12 @@ function extractRankData(port) {
     "  }" +
     "}" +
     "return result" +
-    "})())";
-  return evalJSONBase64(port, js);
+    "})())"
+  );
+}
+
+function extractRankData(port) {
+  return evalJSONBase64(port, extractRankDataJS());
 }
 
 // ---------------------------------------------------------------------------
@@ -159,11 +162,7 @@ function fetchDetails(port, ids) {
 // ---------------------------------------------------------------------------
 
 function fmtWan(s, unit) {
-  if (s == null || s === "") return "";
-  const n = parseInt(String(s).replace(/[^0-9]/g, ""), 10);
-  if (isNaN(n)) return "";
-  if (n >= 10000) return (n / 10000).toFixed(1) + "万" + (unit || "");
-  return n + (unit || "");
+  return formatWan(s, { unit: unit || "", fallback: "", stripNonDigits: true });
 }
 
 // ---------------------------------------------------------------------------
@@ -171,8 +170,7 @@ function fmtWan(s, unit) {
 // ---------------------------------------------------------------------------
 
 const args = process.argv.slice(2);
-const PORT = parseInt(getArg(args, "--port") || "9222", 10);
-const OUTDIR = getArg(args, "--outdir") || ".";
+const { port: PORT, outDir: OUTDIR } = parseCommonCli(args);
 const RANKTYPE = getArg(args, "--type") || "12";
 const CHANNEL = getArg(args, "--channel") || "0";
 const TOP = parseInt(getArg(args, "--top") || "10", 10);
@@ -197,17 +195,7 @@ function scrapeRank(port, rankTypeId, channelId) {
     sleep(4000);
 
     // 连通性自检：CDP 未起/被重定向时给可操作报错，而非误报"结构已变"
-    const probe = probePage(port);
-    if (!probe) {
-      console.error(
-        `  ✗ CDP 无响应。请确认已用 browser-cdp 启动 Chrome（端口 ${port}），且 agent-browser 可用。`
-      );
-      return null;
-    }
-    if (probe.host && probe.host.indexOf("jjwxc") === -1) {
-      console.error(`  ✗ 当前页面非晋江（host=${probe.host}），可能被重定向，已跳过。`);
-      return null;
-    }
+    if (!verifyPageHost(port, "jjwxc", "晋江")) return null;
 
     data = extractRankData(port);
     if (!data?.channels?.length) {
@@ -370,9 +358,7 @@ function main() {
         const rtInfo = RANK_TYPES.find((r) => r.id === rt);
         const chLabel = ch === "0" ? "全站" : `频道${ch}`;
         const filename = `晋江${rtInfo.label}_${chLabel}_${localDateStamp()}.md`;
-        fs.mkdirSync(OUTDIR, { recursive: true });
-        const filepath = path.join(OUTDIR, filename);
-        fs.writeFileSync(filepath, result.content, "utf-8");
+        const filepath = writeOutputFile(OUTDIR, filename, result.content);
         written++;
         console.log(`  ✓ 已保存: ${filepath}`);
       } catch (rankErr) {
@@ -399,4 +385,8 @@ if (require.main === module) {
   runCli(main, "晋江采集");
 }
 
-module.exports = { buildDetailJS, fmtWan };
+module.exports = {
+  extractRankDataJS,
+  extractRankData,
+  fmtWan,
+};

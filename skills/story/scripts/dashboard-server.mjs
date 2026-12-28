@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { spawn } from "node:child_process";
-import { realpathSync } from "node:fs";
+import { realpathSync, watch } from "node:fs";
 import { createServer } from "node:http";
 import {
   chmod,
@@ -16,7 +16,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { extname, basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { createHash, randomUUID } from "node:crypto";
 
 const MODULE_PATH = fileURLToPath(import.meta.url);
@@ -24,7 +24,8 @@ const ASSET_DIR = fileURLToPath(new URL("../assets/", import.meta.url));
 const EDITABLE_EXTENSIONS = new Set([".md", ".txt", ".json", ".yaml", ".yml", ".toml"]);
 const LONG_PROJECT_DIRECTORY_MARKERS = new Set(["正文", "大纲", "设定", "追踪"]);
 const SHORT_PROJECT_BODY_FILE = "正文.md";
-const SHORT_PROJECT_COMPANION_FILES = new Set(["小节大纲.md", "设定.md"]);
+const SHORT_PROJECT_COMPANION_FILES = new Set(["小节大纲.md", "设定.md", "题材与大纲.md", "构思.md", "大纲.md"]);
+const SHORT_PROJECT_DRAFT_MARKERS = ["小节大纲.md", "设定.md"];
 const IGNORED_DIRECTORIES = new Set([
   ".git",
   ".omc",
@@ -40,7 +41,9 @@ const IGNORED_DIRECTORIES = new Set([
   "__pycache__",
 ]);
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
-const MAX_REQUEST_BYTES = MAX_FILE_BYTES + 64 * 1024;
+// One control byte may become six ASCII bytes in a JSON string (e.g. \u0000).
+// The decoded manuscript is still limited separately in saveWorkspaceFile.
+const MAX_REQUEST_BYTES = 6 * MAX_FILE_BYTES + 64 * 1024;
 const DIRECTORY_PAGE_SIZE = 200;
 const MAX_SEARCH_RESULTS = 100;
 const MAX_SEARCH_NODES = 5000;
@@ -57,11 +60,12 @@ const CONTENT_TYPES = {
 };
 
 export class DashboardError extends Error {
-  constructor(status, code, message) {
+  constructor(status, code, message, details = null) {
     super(message);
     this.name = "DashboardError";
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -117,9 +121,27 @@ function shouldIgnoreDirectory(name) {
   return IGNORED_DIRECTORIES.has(name) || (name.startsWith(".") && name !== ".story");
 }
 
+function hasIgnoredDirectorySegment(realRoot, targetDirectory) {
+  const relation = relative(realRoot, targetDirectory);
+  if (!relation || relation === ".") {
+    return false;
+  }
+  return relation
+    .split(sep)
+    .filter((segment) => segment && segment !== ".")
+    .some((segment) => shouldIgnoreDirectory(segment));
+}
+
 function compareTreeEntries(left, right) {
   if (left.type !== right.type) {
     return left.type === "directory" ? -1 : 1;
+  }
+  if (left.type === "directory") {
+    const leftIsStory = left.name === ".story";
+    const rightIsStory = right.name === ".story";
+    if (leftIsStory !== rightIsStory) {
+      return leftIsStory ? 1 : -1;
+    }
   }
   return left.name.localeCompare(right.name, "zh-CN", { numeric: true, sensitivity: "base" });
 }
@@ -151,6 +173,9 @@ export async function resolveWorkspacePath(root, requestedPath, options = {}) {
   if (!isPathInside(candidate, realRoot)) {
     throw new DashboardError(403, "path_outside_workspace", "路径超出工作区");
   }
+  if (hasIgnoredDirectorySegment(realRoot, dirname(candidate))) {
+    throw new DashboardError(403, "directory_hidden", "该目录不会显示在 Dashboard 中");
+  }
 
   const info = await lstat(candidate).catch((error) => {
     if (error?.code === "ENOENT") {
@@ -169,11 +194,14 @@ export async function resolveWorkspacePath(root, requestedPath, options = {}) {
   if (!isPathInside(resolvedFile, realRoot)) {
     throw new DashboardError(403, "path_outside_workspace", "符号链接指向工作区外部");
   }
+  if (hasIgnoredDirectorySegment(realRoot, dirname(resolvedFile))) {
+    throw new DashboardError(403, "directory_hidden", "该目录不会显示在 Dashboard 中");
+  }
   if (editableOnly && !isEditableFile(candidate)) {
     throw new DashboardError(415, "unsupported_file_type", "该文件类型不支持在线编辑");
   }
 
-  return { absolutePath: candidate, realRoot, info };
+  return { absolutePath: candidate, resolvedFile, realRoot, info };
 }
 
 function directoryNode(absolutePath, relativePath) {
@@ -206,10 +234,7 @@ export async function resolveWorkspaceDirectory(root, requestedPath) {
   if (!isPathInside(candidate, realRoot)) {
     throw new DashboardError(403, "path_outside_workspace", "路径超出工作区");
   }
-  if (
-    requestedPath !== "." &&
-    requestedPath.split(/[\\/]+/).some((segment) => shouldIgnoreDirectory(segment))
-  ) {
+  if (hasIgnoredDirectorySegment(realRoot, candidate)) {
     throw new DashboardError(403, "directory_hidden", "该目录不会显示在 Dashboard 中");
   }
 
@@ -229,6 +254,9 @@ export async function resolveWorkspaceDirectory(root, requestedPath) {
   const resolvedDirectory = await realpath(candidate);
   if (!isPathInside(resolvedDirectory, realRoot)) {
     throw new DashboardError(403, "path_outside_workspace", "符号链接指向工作区外部");
+  }
+  if (hasIgnoredDirectorySegment(realRoot, resolvedDirectory)) {
+    throw new DashboardError(403, "directory_hidden", "该目录不会显示在 Dashboard 中");
   }
   return { absolutePath: candidate, realRoot };
 }
@@ -371,8 +399,9 @@ async function findProjectRoots(
     childDirectoryNames.has(marker),
   );
   const isShortProject =
-    childFileNames.has(SHORT_PROJECT_BODY_FILE) &&
-    [...SHORT_PROJECT_COMPANION_FILES].some((marker) => childFileNames.has(marker));
+    (childFileNames.has(SHORT_PROJECT_BODY_FILE) &&
+      [...SHORT_PROJECT_COMPANION_FILES].some((marker) => childFileNames.has(marker))) ||
+    SHORT_PROJECT_DRAFT_MARKERS.every((marker) => childFileNames.has(marker));
   if (isLongProject || isShortProject) {
     projects.push({
       absolutePath: currentPath,
@@ -557,7 +586,7 @@ async function readJsonBody(request) {
   for await (const chunk of request) {
     size += chunk.length;
     if (size > MAX_REQUEST_BYTES) {
-      throw new DashboardError(413, "request_too_large", "保存内容超过 2 MiB 限制");
+      throw new DashboardError(413, "request_too_large", "保存请求过大");
     }
     chunks.push(chunk);
   }
@@ -604,6 +633,16 @@ function sendJson(response, status, payload) {
   response.end(body);
 }
 
+async function readManuscript(path) {
+  const bytes = await readFile(path);
+  try {
+    // Keep a leading BOM in the text so a round trip preserves both bytes and version.
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    throw new DashboardError(422, "invalid_utf8", "文稿无法按 UTF-8 读取，请先检查文件编码。原文件已保留。");
+  }
+}
+
 async function readWorkspaceFile(root, requestedPath) {
   const { absolutePath, info } = await resolveWorkspacePath(root, requestedPath, {
     editableOnly: true,
@@ -611,7 +650,7 @@ async function readWorkspaceFile(root, requestedPath) {
   if (info.size > MAX_FILE_BYTES) {
     throw new DashboardError(413, "file_too_large", "文件超过 2 MiB，无法在 Dashboard 中打开");
   }
-  const content = await readFile(absolutePath, "utf8");
+  const content = await readManuscript(absolutePath);
   return {
     path: toPosixPath(relative(await existingRealRoot(root), absolutePath)),
     name: basename(absolutePath),
@@ -644,20 +683,21 @@ async function saveWorkspaceFile(root, payload) {
   if (!payload || typeof payload !== "object") {
     throw new DashboardError(400, "invalid_payload", "缺少保存参数");
   }
+  const initial = await resolveWorkspacePath(root, payload.path, {
+    editableOnly: true,
+  });
   if (typeof payload.content !== "string") {
     throw new DashboardError(400, "invalid_content", "文件内容必须是文本");
   }
   if (Buffer.byteLength(payload.content) > MAX_FILE_BYTES) {
     throw new DashboardError(413, "file_too_large", "文件超过 2 MiB，无法保存");
   }
-  if (!/^[a-f0-9]{64}$/.test(payload.expectedVersion || "")) {
+  const force = payload.force === true;
+  if (!force && !/^[a-f0-9]{64}$/.test(payload.expectedVersion || "")) {
     throw new DashboardError(400, "missing_file_version", "保存请求缺少文件版本，请重新载入后再试");
   }
 
-  const initial = await resolveWorkspacePath(root, payload.path, {
-    editableOnly: true,
-  });
-  return withSerializedFileMutation(initial.absolutePath, async () => {
+  return withSerializedFileMutation(initial.resolvedFile, async () => {
     let current;
     try {
       current = await resolveWorkspacePath(root, payload.path, { editableOnly: true });
@@ -667,12 +707,19 @@ async function saveWorkspaceFile(root, payload) {
       }
       throw error;
     }
-    const currentContent = await readFile(current.absolutePath, "utf8");
-    if (fileVersion(currentContent) !== payload.expectedVersion) {
+    const currentContent = await readManuscript(current.absolutePath);
+    const currentVersion = fileVersion(currentContent);
+    if (!force && currentVersion !== payload.expectedVersion) {
       throw new DashboardError(
         409,
         "file_changed",
         "文件已被其他程序修改。请重新载入后再保存，避免覆盖新内容。",
+        {
+          currentVersion,
+          mtimeMs: current.info.mtimeMs,
+          size: Buffer.byteLength(currentContent),
+          lines: currentContent.split(/\r\n|\r|\n/).length,
+        },
       );
     }
 
@@ -692,14 +739,14 @@ async function deleteWorkspaceFile(root, payload) {
   if (!payload || typeof payload !== "object") {
     throw new DashboardError(400, "invalid_payload", "缺少删除参数");
   }
+  const initial = await resolveWorkspacePath(root, payload.path, {
+    editableOnly: true,
+  });
   if (!/^[a-f0-9]{64}$/.test(payload.expectedVersion || "")) {
     throw new DashboardError(400, "missing_file_version", "删除请求缺少文件版本，请重新载入后再试");
   }
 
-  const initial = await resolveWorkspacePath(root, payload.path, {
-    editableOnly: true,
-  });
-  return withSerializedFileMutation(initial.absolutePath, async () => {
+  return withSerializedFileMutation(initial.resolvedFile, async () => {
     let current;
     try {
       current = await resolveWorkspacePath(root, payload.path, { editableOnly: true });
@@ -709,7 +756,7 @@ async function deleteWorkspaceFile(root, payload) {
       }
       throw error;
     }
-    const currentContent = await readFile(current.absolutePath, "utf8");
+    const currentContent = await readManuscript(current.absolutePath);
     if (fileVersion(currentContent) !== payload.expectedVersion) {
       throw new DashboardError(
         409,
@@ -727,8 +774,13 @@ async function deleteWorkspaceFile(root, payload) {
 }
 
 async function serveStaticFile(requestPath, response) {
+  if (requestPath === "/favicon.ico") {
+    response.writeHead(204, responseHeaders("image/svg+xml; charset=utf-8"));
+    response.end();
+    return;
+  }
   const assetName = requestPath === "/" ? "index.html" : requestPath.slice(1);
-  if (!["index.html", "styles.css", "app.js"].includes(assetName)) {
+  if (!["index.html", "tokens.css", "styles.css", "app.js"].includes(assetName)) {
     sendJson(response, 404, { error: { code: "not_found", message: "页面不存在" } });
     return;
   }
@@ -769,14 +821,237 @@ function assertLocalRequest(request, allowNetwork) {
   }
 }
 
+function isIgnoredWatchPath(posixPath) {
+  if (!posixPath || posixPath === ".") return false;
+  const segments = posixPath.split("/").filter(Boolean);
+  if (segments.length === 0) return false;
+  const leaf = segments.at(-1);
+  if (leaf.includes(".story-dashboard-") && leaf.endsWith(".tmp")) {
+    return true;
+  }
+  return segments.slice(0, -1).some((segment) => shouldIgnoreDirectory(segment)) ||
+    shouldIgnoreDirectory(leaf);
+}
+
+function createWorkspaceEventHub(workspaceRoot, { debounceMs = 250, maxWaitMs = 500, heartbeatMs = 20_000 } = {}) {
+  const clients = new Set();
+  const watchers = new Set();
+  const pendingPaths = new Set();
+  let workspaceRevision = 0;
+  let debounceTimer = null;
+  let maxWaitTimer = null;
+  let heartbeatTimer = null;
+  let startPromise = null;
+  let closed = false;
+
+  function writeEvent(response, eventName, payload) {
+    if (response.destroyed || response.writableEnded) return false;
+    try {
+      response.write(`event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function flushChanges() {
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
+      debounceTimer = null;
+    }
+    if (maxWaitTimer) {
+      clearTimeout(maxWaitTimer);
+      maxWaitTimer = null;
+    }
+    if (pendingPaths.size === 0 || clients.size === 0) {
+      pendingPaths.clear();
+      return;
+    }
+    const paths = [...pendingPaths].slice(0, 200);
+    pendingPaths.clear();
+    workspaceRevision += 1;
+    const payload = { type: "changed", paths, workspaceRevision };
+    for (const client of [...clients]) {
+      if (!writeEvent(client, "changed", payload)) {
+        removeClient(client);
+      }
+    }
+  }
+
+  function enqueuePath(rawPath) {
+    if (closed || clients.size === 0) return;
+    const normalized = rawPath ? toPosixPath(String(rawPath)).replace(/^\/+/, "") : ".";
+    if (normalized !== "." && isIgnoredWatchPath(normalized)) return;
+    pendingPaths.add(normalized || ".");
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(flushChanges, debounceMs);
+    debounceTimer.unref?.();
+    if (!maxWaitTimer) {
+      maxWaitTimer = setTimeout(flushChanges, maxWaitMs);
+      maxWaitTimer.unref?.();
+    }
+  }
+
+  async function addFallbackWatchers(realRoot) {
+    const dirsToWatch = new Set([realRoot]);
+    try {
+      const { libraryRoots, projectRoots } = await discoverWorkspaceRoots(realRoot);
+      for (const entry of [...libraryRoots, ...projectRoots]) {
+        dirsToWatch.add(entry.absolutePath);
+        const children = await readdir(entry.absolutePath, { withFileTypes: true }).catch(() => []);
+        for (const child of children) {
+          if (child.isDirectory() && !child.isSymbolicLink() && !shouldIgnoreDirectory(child.name)) {
+            dirsToWatch.add(resolve(entry.absolutePath, child.name));
+          }
+        }
+      }
+    } catch {}
+    for (const dir of dirsToWatch) {
+      if (closed || clients.size === 0) break;
+      try {
+        const prefix = toPosixPath(relative(realRoot, dir));
+        const watcher = watch(dir, { persistent: false }, (_eventType, filename) => {
+          const joined = filename ? (prefix ? `${prefix}/${toPosixPath(String(filename))}` : toPosixPath(String(filename))) : (prefix || ".");
+          enqueuePath(joined);
+        });
+        watcher.on("error", () => {});
+        watchers.add(watcher);
+      } catch {}
+    }
+  }
+
+  function startWatching() {
+    if (closed) return Promise.resolve();
+    if (startPromise) return startPromise;
+    startPromise = (async () => {
+      let realRoot;
+      try {
+        realRoot = await existingRealRoot(workspaceRoot);
+      } catch {
+        startPromise = null;
+        return;
+      }
+      if (closed || clients.size === 0) {
+        startPromise = null;
+        return;
+      }
+      try {
+        const watcher = watch(realRoot, { recursive: true, persistent: false }, (_eventType, filename) => {
+          enqueuePath(filename || ".");
+        });
+        watcher.on("error", () => {});
+        watchers.add(watcher);
+      } catch {
+        await addFallbackWatchers(realRoot);
+      }
+      if (!heartbeatTimer && !closed && clients.size > 0) {
+        heartbeatTimer = setInterval(() => {
+          for (const client of [...clients]) {
+            if (client.destroyed || client.writableEnded) {
+              removeClient(client);
+              continue;
+            }
+            try {
+              client.write(": heartbeat\n\n");
+            } catch {
+              removeClient(client);
+            }
+          }
+        }, heartbeatMs);
+        heartbeatTimer.unref?.();
+      }
+    })();
+    return startPromise;
+  }
+
+  function stopWatching() {
+    startPromise = null;
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
+      debounceTimer = null;
+    }
+    if (maxWaitTimer) {
+      clearTimeout(maxWaitTimer);
+      maxWaitTimer = null;
+    }
+    if (heartbeatTimer) {
+      clearInterval(heartbeatTimer);
+      heartbeatTimer = null;
+    }
+    pendingPaths.clear();
+    for (const watcher of watchers) {
+      try {
+        watcher.close();
+      } catch {}
+    }
+    watchers.clear();
+  }
+
+  function removeClient(response) {
+    clients.delete(response);
+    if (clients.size === 0) {
+      stopWatching();
+    }
+  }
+
+  async function handleStream(request, response) {
+    if (closed) {
+      response.writeHead(503, responseHeaders("application/json; charset=utf-8"));
+      response.end(JSON.stringify({ error: { code: "server_closing", message: "服务正在关闭" } }));
+      return;
+    }
+    response.writeHead(200, {
+      ...responseHeaders("text/event-stream; charset=utf-8"),
+      "Cache-Control": "no-cache, no-store, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    });
+    response.flushHeaders?.();
+    clients.add(response);
+
+    const onDisconnect = () => removeClient(response);
+    request.on("close", onDisconnect);
+    response.on("close", onDisconnect);
+    response.on("error", onDisconnect);
+
+    // 等待底层 fs.watch 就绪后再发 ready，避免 Linux inotify 挂载前漏掉紧随其后的写盘事件。
+    await startWatching();
+    if (!closed && clients.has(response)) {
+      writeEvent(response, "ready", { type: "ready", workspaceRevision });
+    }
+  }
+
+  function close() {
+    closed = true;
+    stopWatching();
+    for (const client of [...clients]) {
+      try {
+        client.end();
+      } catch {}
+    }
+    clients.clear();
+  }
+
+  return {
+    handleStream,
+    notifyPath: enqueuePath,
+    close,
+  };
+}
+
 export function createDashboardServer({ root, allowNetwork = false }) {
   const workspaceRoot = resolve(root);
-  return createServer(async (request, response) => {
+  const eventHub = createWorkspaceEventHub(workspaceRoot);
+  const server = createServer(async (request, response) => {
     try {
       assertLocalRequest(request, allowNetwork);
       const url = new URL(request.url || "/", "http://127.0.0.1");
       if (request.method === "GET" && url.pathname === "/health") {
         sendJson(response, 200, { ok: true });
+        return;
+      }
+      if (request.method === "GET" && url.pathname === "/api/events") {
+        await eventHub.handleStream(request, response);
         return;
       }
       if (request.method === "GET" && url.pathname === "/api/workspace") {
@@ -812,11 +1087,15 @@ export function createDashboardServer({ root, allowNetwork = false }) {
         return;
       }
       if (request.method === "PUT" && url.pathname === "/api/file") {
-        sendJson(response, 200, await saveWorkspaceFile(workspaceRoot, await readJsonBody(request)));
+        const saved = await saveWorkspaceFile(workspaceRoot, await readJsonBody(request));
+        eventHub.notifyPath(saved.path);
+        sendJson(response, 200, saved);
         return;
       }
       if (request.method === "DELETE" && url.pathname === "/api/file") {
-        sendJson(response, 200, await deleteWorkspaceFile(workspaceRoot, await readJsonBody(request)));
+        const deleted = await deleteWorkspaceFile(workspaceRoot, await readJsonBody(request));
+        eventHub.notifyPath(deleted.path);
+        sendJson(response, 200, deleted);
         return;
       }
       if (request.method === "GET") {
@@ -835,29 +1114,52 @@ export function createDashboardServer({ root, allowNetwork = false }) {
         error: {
           code: known ? error.code : "internal_error",
           message: known ? error.message : "Dashboard 处理请求时发生错误",
+          ...(known && error.details ? error.details : {}),
         },
       });
     }
   });
+  const originalClose = server.close.bind(server);
+  server.close = (callback) => {
+    eventHub.close();
+    return originalClose(callback);
+  };
+  server.on("close", () => eventHub.close());
+  return server;
 }
 
-function parseCliArguments(argv) {
+export function parseCliArguments(argv) {
+  const envPort = process.env.STORY_DASHBOARD_PORT;
   const options = {
     root: process.cwd(),
     host: process.env.STORY_DASHBOARD_HOST || "127.0.0.1",
-    port: Number(process.env.STORY_DASHBOARD_PORT || 43110),
+    port: envPort !== undefined && envPort !== "" ? Number(envPort) : 43110,
     open: false,
     allowNetwork: false,
   };
+  let rawPort = envPort !== undefined && envPort !== "" ? String(envPort) : "43110";
 
   for (let index = 0; index < argv.length; index += 1) {
     const value = argv[index];
     if (value === "--root") {
-      options.root = argv[++index];
+      const next = argv[++index];
+      if (!next || next.startsWith("-")) {
+        throw new DashboardError(400, "missing_root", "--root 需要目录参数");
+      }
+      options.root = next;
     } else if (value === "--host") {
-      options.host = argv[++index];
+      const next = argv[++index];
+      if (!next || next.startsWith("-")) {
+        throw new DashboardError(400, "missing_host", "--host 需要地址参数");
+      }
+      options.host = next;
     } else if (value === "--port") {
-      options.port = Number(argv[++index]);
+      const next = argv[++index];
+      if (next === undefined || next.startsWith("-")) {
+        throw new DashboardError(400, "invalid_port", "--port 需要 0–65535 的整数");
+      }
+      rawPort = next;
+      options.port = Number(next);
     } else if (value === "--open") {
       options.open = true;
     } else if (value === "--allow-network") {
@@ -872,7 +1174,7 @@ function parseCliArguments(argv) {
   if (!options.root) {
     throw new DashboardError(400, "missing_root", "--root 需要目录参数");
   }
-  if (!Number.isInteger(options.port) || options.port < 0 || options.port > 65535) {
+  if (!/^\d+$/.test(rawPort) || !Number.isInteger(options.port) || options.port < 0 || options.port > 65535) {
     throw new DashboardError(400, "invalid_port", "端口必须是 0–65535 的整数");
   }
   if (!LOOPBACK_HOSTS.has(options.host) && !options.allowNetwork) {
@@ -886,7 +1188,10 @@ function parseCliArguments(argv) {
 }
 
 async function listen(server, host, preferredPort) {
-  const attempts = preferredPort === 0 ? [0] : Array.from({ length: 11 }, (_, index) => preferredPort + index);
+  const attempts =
+    preferredPort === 0
+      ? [0]
+      : Array.from({ length: 11 }, (_, index) => preferredPort + index).filter((port) => port <= 65535);
   for (const port of attempts) {
     try {
       await new Promise((accept, reject) => {

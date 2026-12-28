@@ -47,7 +47,7 @@
 - 🖥️ **纯本地桌面应用（Tauri v2 + Bun sidecar）** — 免登录、无 PostgreSQL、无 Redis、无 Docker、无社区技能市场；无边框一体化标题栏、命令面板（`Ctrl+K`）、文件夹拖入即打开、窗口尺寸/位置记忆、原生文件夹/保存对话框与文件管理器定位
 - 🎨 **Apple HIG × 纸墨设计语言** — 浅色纸墨 / 深色夜灯双主题（WCAG AA 对比度），三栏可拖拽与独立折叠、专注模式、暖纸护眼与段首缩进等写作辅助
 - 🔄 **外部修改自动同步** — 切回应用窗口时自动与磁盘章节和当前章正文对账；编辑器无未保存改动时自动同步外部改动，存在未保存编辑时保留本地内容并提示
-- 🤖 **小说专用 Agent「夜雨」** — 以 `Thread → Turn → Item` 流式渲染回复、思考摘要、工具卡片与结构化追问；提供 `glob`、`grep`、`read/write/edit_story_file`、`run_local_shell` 等 10 个工作区工具与 14 个内置 Story Skills
+- 🤖 **小说专用 Agent「夜雨」** — 以 `Thread → Turn → Item` 流式渲染回复、思考摘要、工具卡片与结构化追问；提供 `glob`、`grep`、`read/write/edit_story_file`、`run_local_shell` 等 10 个工作区工具与 15 个内置 Story Skills
 - 📏 **为 1M 上下文时代调校** — 自动识别模型窗口（未知代理兜底 200K，最高 2M）；默认在 200K 甜点区触发滚动摘要并保留最近 48K 原文，兼顾长篇连贯、响应速度与成本，也可一键切换「百万长记忆 / 全窗满载 / 轻量省费」预设
 - 🧠 **随书持久化结构化状态** — 伏笔、六类作品长期记忆、人物关系图、写作统计与章节历史快照全部落盘在 `<工作区>/.yemu/`，复制文件夹即完整备份
 - 🔐 **本地密钥隔离** — 支持 OpenAI 兼容与 Anthropic（Claude）双格式自定义代理，API Key 使用应用数据目录的持久化 `AUTH_SECRET`（AES-256-GCM）加密存储，绝不写入可分享的作品文件夹
@@ -130,11 +130,11 @@ bun run desktop:tauri:build
 
 CI 工作流 `.github/workflows/desktop-build.yml` 支持手动派发（默认仅构建 Windows，勾选 `macos` 时构建 macOS，产物保存在 Actions artifact）。正式版本使用不带后缀的 tag（如 `v0.1.0`），自动构建 Windows + macOS 并创建 GitHub Release；测试版本使用语义化预发布 tag（如 `v0.1.0-test.1`、`v0.1.0-rc.1`），仅构建 Windows 并发布为 Pre-release。Release 会自动挂载 `.exe` / `.msi` / `.dmg` 安装包。
 
-## 🛠️ 内置 Story Skills（14 个）
+## 🛠️ 内置 Story Skills（15 个）
 
 | 能力 | 内置 Skill |
 |------|------------|
-| 路由与准备 | `story`、`story-setup` |
+| 路由与准备 | `story`、`story-setup`、`story-publish` |
 | 长篇创作与分析 | `story-long-write`、`story-long-analyze`、`story-long-scan` |
 | 短篇创作与分析 | `story-short-write`、`story-short-analyze`、`story-short-scan` |
 | 审稿与润色 | `story-review`、`story-deslop` |
@@ -190,6 +190,6 @@ YeMuAINoval/
 
 ## 🙏 致谢
 
-- [oh-story-claudecode](https://github.com/worldwonderer/oh-story-claudecode) — 感谢其提供完整的网文创作 Skills 与工作流。
+- [oh-story](https://github.com/zenstory-ai/oh-story)（原 `oh-story-claudecode`）— 感谢其提供完整的网文创作 Skills 与工作流。
 - [Codex](https://github.com/openai/codex) — 感谢其 Agent 工作流与协作体验参考。
 - [oh-my-pi](https://github.com/can1357/oh-my-pi) — 感谢其开源的 Agent 核心代码。

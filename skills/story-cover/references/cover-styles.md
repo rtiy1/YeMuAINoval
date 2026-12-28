@@ -1,210 +1,114 @@
 # 小说封面视觉风格库
-各题材网文封面视觉风格定义，用于构建 GPT-Image-2 英文提示词。
 
----
+从作品内容选画法，再按平台调构图与排版，填入 Step 3 模板。设计指令用英文，书名和笔名保留原文。
 
 ## 平台风格
 
-### 番茄小说
+| 平台 | 特点 | 关键词串 |
+|:-----|:-----|:---------|
+| 番茄 | 对比鲜明，大主体居中突出，金/红/白粗体 | `bold high-contrast focal subject, mass-market cover, match genre palette` |
+| 起点 | 写实插画电影感，毛笔楷体 | `refined cinematic illustration, detailed epic atmosphere, mature quality` |
+| 晋江 | 粉紫浅蓝柔调，花瓣光斑，行书/圆体 | `dreamy soft pastel aesthetic, elegant romantic, flower petals and bokeh` |
+| 知乎盐言 | 冷暗极简留白，场景/物象，无衬线 | `minimalist literary style, clean negative space, moody indie film poster` |
+| 七猫 | 高饱和华服配火焰雷电特效，大号发光 | `high-impact vivid colors, spectacular visual effects, bold poster` |
+| 刺猬猫 | 日系二次元插画，Q版/手绘书名 | `vibrant anime illustration, detailed character art, Japanese light novel style` |
 
-视觉：高饱和高对比 / 人物占60%+面部清晰 / 书名大粗有光效(金/红/白) / 大头贴构图+华丽背景
-关键词：`vibrant saturated colors, eye-catching bold design, character portrait dominating frame, mass-market novel cover style, high contrast`
+表外平台不加平台关键词串。
 
-### 起点
+## 按故事选择画面
 
-视觉：细腻精致偏写实插画 / 构图讲究层次丰富 / 书名偏传统毛笔楷体 / 色彩沉稳 / 人物场景均衡有电影感
-关键词：`polished refined illustration, detailed cinematic composition, epic atmospheric, mature sophisticated style, premium quality`
+- 抓住故事的主要冲突、主角关系、时代与希望读者先感到的情绪，再选一个确实在故事里有分量的人、物或场景。
+- 同样写「替嫁」，宫廷夺权可用屏风后一把空椅，现代关系喜剧可用两人争着签同一份合同。遇到相似标题或平台标签，从情节和基调判断画面。
+- 平台风格用来调尺寸、字号和画面重心。若建议的视觉元素与故事基调冲突，去掉该元素，保留平台尺寸和文字可读性。
 
-### 晋江
+## 构图变体
 
-视觉：柔和色调(粉/紫/浅蓝/暖白) / 唯美画风大眼精致五官 / 花瓣光斑丝绸珠宝装饰 / 居中对称画面干净 / 书名优雅行书细圆
-关键词：`dreamy ethereal aesthetic, soft pastel tones, elegant romantic, delicate beauty, flower petals and bokeh`
-
-### 知乎盐言
-
-视觉：大量留白极简 / 冷淡色(灰/蓝/白/暗色) / 氛围感>人物细节，常用场景/物品/抽象意象 / 书名现代简约无衬线 / 独立电影海报质感
-关键词：`minimalist literary style, clean composition with negative space, subtle moody atmosphere, independent film poster aesthetic`
-
-### 七猫
-
-视觉：极度饱和强烈冲击 / 人物华丽服饰装备丰富 / 火焰雷电灵力特效 / 书名大号发光占比大 / 海报感信息密度高
-关键词：`striking high-impact design, vivid dramatic colors, spectacular visual effects, attention-grabbing poster style`
-
-### 刺猬猫
-
-视觉：日系插画二次元 / 色彩明亮线稿清晰 / Q版元素 / 书名卡通手绘风 / 轻松活泼
-关键词：`anime illustration style, vibrant colorful, detailed character art, Japanese light novel aesthetic`
-
----
-
-## 题材推断规则
-
-| 关键词 | 题材 | 风格标签 |
-|:-------|:-----|:---------|
-| 仙/道/剑/灵/修/宗/天/帝/尊/神 | 玄幻/仙侠 | xianxia fantasy |
-| 都市/总裁/校园/重生/系统/学霸/医生/兵王 | 都市 | urban modern |
-| 妃/皇/侯/宫/嫡/庶/后/朝/凤/鸾 | 古言 | ancient romance |
-| 总裁/契约/替嫁/甜宠/娇妻/萌宝/闪婚 | 现言 | modern romance |
-| 诡/案/侦探/悬疑/推理/密室/连环 | 悬疑 | mystery thriller |
-| 星际/末世/机甲/赛博/废土/进化 | 科幻 | sci-fi |
-| 龙/骑/魔法/异世界/精灵/领主 | 西幻 | western fantasy |
-| 三国/大明/大唐/战场/将军/谋士 | 历史 | historical epic |
-| 鬼/僵尸/阴阳/风水/盗墓/咒 | 灵异 | supernatural horror |
-| 萌/喵/团宠/娇/转生 | 轻小说 | light novel |
-
----
-
-## 提示词构建公式
-
-```
-[平台风格] + [文字层：书名+作者名+字体设计] + [题材风格标签] + [人物描述]
-+ [背景元素] + [色彩指令] + [光效指令] + [通用修饰]
-```
-
-通用修饰：`professional book cover design, high detail digital painting, portrait orientation 2:3 ratio, no watermark`
-
-文字层必须指定：书名内容+位置(top center)+字体风格+颜色；作者名内容+位置(bottom center)+字体风格+颜色
-
----
-
-## 提示词技巧
-
-### 文字渲染
-
-GPT-Image-2可直接渲染中文。格式：
-```
-Title text '书名' at top center in {字体风格}
-Author name '作者名' at bottom center in {字体风格}
-```
-
-### 人物描述要具体
-
-不要"a man"，要：
-```
-a young man in flowing white silk robes with gold embroidery,
-long black hair tied in a topknot with a jade crown,
-piercing dark eyes, confident expression,
-holding a glowing blue spirit sword
-```
-
-### 背景三层
-
-前景(人物/道具) → 中景(场景：山峰/建筑/森林) → 远景(氛围：云海/星空/火焰)
-
-### 光效
-
-| 光效 | 关键词 | 感觉 |
-|------|--------|------|
-| 神圣 | `dramatic golden light from above` | 神圣感 |
-| 神秘 | `cold moonlight from the left casting long shadows` | 神秘感 |
-| 温暖 | `warm sunset glow backlighting the figure` | 温暖感 |
-| 科幻 | `neon blue and purple lights from below` | 科幻感 |
-
-### 避免真人照片感
-
-加 `digital painting style`，网文封面需要插画感。
-
-### 构图变体
-
-| 类型 | 关键词 | 适用 |
+| 构图 | 关键词 | 适合 |
 |:-----|:-------|:-----|
-| 人物特写 | `close-up portrait, face filling upper half` | 强调角色 |
-| 全身像 | `full body shot, dynamic pose` | 展示服装动作 |
-| 纯场景 | `no human figure, landscape composition` | 悬疑/科幻 |
-| 双人 | `two figures facing each other` | 言情类 |
-
----
+| 人物特写 + 场景 | `close-up portrait, face filling upper half` | 通用，强调角色 |
+| 全身像 + 动态姿势 | `full body shot, dynamic pose` | 玄幻、都市、西幻、年代 |
+| 纯场景 / 氛围 | `no human figure, landscape composition` | 悬疑、科幻、历史；知乎盐言 |
+| 双人 | `two figures facing each other` | 现言、古言、双男主 |
 
 ## 风格库
 
 ### 玄幻 / 仙侠
-
-**标签**：`xianxia Chinese fantasy art style, ethereal atmosphere`
-**色彩**：青蓝+金色+玄黑，冷色为主，金色/暖色光源点缀
-**人物**：男-长发束冠/散发，持剑/法器，衣袂飘飞 | 女-仙裙飘逸，灵兽伴随，莲花装饰
-**背景**：云海、仙山、古建筑楼阁、灵力光效
-**光效**：`divine golden light rays, mystical mist, spiritual energy glow`
-**示例**：
-```
-Chinese web novel cover, xianxia fantasy style.
-Title text '剑道独尊' at top center in bold golden brush calligraphy with metallic glow and sharp strokes.
-Author name '青椒炒肉' at bottom center in small refined white serif text with faint golden glow, flanked by delicate cloud-scroll ornaments, resting on a thin horizontal gold line.
-A young swordsman in flowing white robes standing on a mountain peak,
-holding a glowing blue spirit sword, long black hair flowing in the wind.
-Ethereal clouds swirling below, dramatic golden divine light from above,
-spiritual energy particles. Dark misty mountain peaks in background.
-Color palette: deep blue, gold, white, black.
-Professional book cover, high detail digital painting, portrait 2:3 ratio, no watermark
-```
+- 标签：`xianxia Chinese fantasy art style, ethereal atmosphere`
+- 色彩：青蓝+金+玄黑，冷主暖金光点缀 | 人物：男-束冠持剑/法器；女-仙裙灵兽莲花
+- 背景：云海、仙山、古阁、灵力光效 | 光效：`divine golden light rays, mystical mist, spiritual energy glow`
+- 书名：`bold golden brush calligraphy with metallic glow and sharp strokes`
+- 笔名：`small refined white serif with faint golden glow, thin gold line`
 
 ### 都市
+- 标签：`modern urban contemporary style, clean cinematic composition`
+- 色彩：深蓝+灰金（商战/高武夜景）或日光青白（校园/日常） | 人物：男-西装/战甲/休闲；女-利落现代穿搭
+- 背景：天际线、摩天楼、校园、霓虹街道、异能光幕 | 光效：`crisp daylight or cinematic neon rim light on city skyline`
+- 书名：`modern bold sans-serif with metallic or warm matte finish` | 笔名：`small clean white modern text above thin silver line`
 
-**标签**：`modern urban contemporary style, clean cinematic composition`
-**色彩**：深蓝+灰色+金色，霓虹点缀(夜景)/暖橙(黄昏)
-**人物**：男-西装/休闲装干练轮廓分明 | 女-时尚穿搭自信表情
-**背景**：城市天际线、高端办公室、校园、霓虹街道
-**光效**：`sharp city lights, sunset glow reflecting on glass buildings, neon rim light`
+### 年代 / 种田
+- 标签：年代向 `retro Chinese 1970s-1990s nostalgia, vintage film texture`；古言种田 `ancient pastoral ink-wash`（二选一）
+- 色彩：暖黄+麦金+旧砖红；军婚 `1970s-80s military courtyard, olive coat & floral blouse`；古言种田 `bamboo basket & hearth smoke`
+- 人物：布衣/碎花衣/军装青年配旧信物 | 背景：青砖院落、老街供销社、麦田或海岛大院
+- 光效：`warm golden hour sunlight, film grain, morning mist`
+- 书名：`vintage bold Song in cream or brick red` | 笔名：`small cream Song text`
+
+### 双男主 / 纯爱
+- 标签：`Chinese BL danmei cover art, atmospheric tension, refined aesthetic`
+- 色彩：墨青+月白+淡金（古风）或冷蓝+暮灰+微光（现代） | 人物：双男主并立/背对/错身，气质冷暖反差
+- 背景：竹林雪夜、古风庭院、雨夜长街、落地窗剪影 | 光效：`soft rim light, moonlight or moody twilight contrast`
+- 书名：`slender calligraphy or clean modern serif in ivory white` | 笔名：`small minimal white serif with thin line`
 
 ### 古言 / 宫斗
-
-**标签**：`ancient Chinese romance palace drama, elegant classical beauty`
-**色彩**：正红+金色+墨黑，华贵厚重
-**人物**：女-华服盛装凤冠步摇精致妆容 | 男-帝王/将军威严或温润
-**背景**：宫殿、庭院、红墙、珠帘、屏风、灯笼
-**光效**：`warm lantern light, golden candle glow, silk fabric shimmering`
+- 标签：`ancient Chinese palace drama, elegant classical beauty`
+- 色彩：正红+金+墨黑（宫斗）；**晋江清雅/女帝变体**：`gongbi ink-wash, celadon & moon-white, snow plums` 或 `imperial crimson-black throne silhouette`
+- 人物：女-华服凤冠或素雅广袖；男-权臣/世子 | 背景：宫殿、红墙雪梅、珠帘、屏风、灯笼
+- 光效：`warm lantern light, golden candle glow, shimmering silk`
+- 书名：`elegant golden Kai script with ornate detail` | 笔名：`small dark red traditional text in thin golden frame`
 
 ### 现言 / 甜宠
-
-**标签**：`modern romance cover art, soft dreamy warm atmosphere`
-**色彩**：粉色+暖白+浅金，温暖柔和
-**人物**：双人构图为主，甜蜜互动（拥抱/对视/牵手）
-**背景**：咖啡厅、花园、温馨室内、夕阳海滩
-**光效**：`soft warm backlighting, dreamy bokeh, gentle sunset glow`
+- 标签：`modern romance cover art, emotional cinematic atmosphere`
+- 色彩：深暗底（暗红/墨蓝/暮灰+暖金）或暖粉米白；**高智感变体**：`rainy night black umbrella, warm rim light on glass, cinematic restraint`（忌粉贴纸感）
+- 人物：双人对视/同伞/擦肩背影，或单人情绪特写 | 背景：咖啡厅、落地窗、雨幕街角、美术馆长廊
+- 光效：`dark cinematic contrast with warm rim light, or soft pastel bokeh`
+- 书名：`soft rounded handwritten or clean white serif` | 笔名：`small soft white text with subtle glow or thin line`
 
 ### 悬疑 / 推理
-
-**标签**：`dark mystery thriller, noir atmosphere, high contrast shadows`
-**色彩**：黑色+深灰+暗蓝，血红/冷白点缀
-**人物**：剪影/半遮面/背影，冷静或紧张
-**背景**：雨夜街道、老旧建筑、密室、暗巷
-**光效**：`dramatic chiaroscuro, single spotlight, rain-slicked reflections`
+- 标签：`dark mystery thriller, noir atmosphere, high contrast shadows`
+- 色彩：黑+深灰+暗蓝，冷白/暗红点缀 | 人物：剪影/半遮面/背影，冷静或紧张
+- 背景：雨夜街道、旧楼、密室、案发现场、规则空间 | 光效：`dramatic chiaroscuro, single spotlight, rain reflections`
+- 书名：`sharp cold white sans-serif or distressed dark-red lettering` | 笔名：`small pale grey text above thin cracked line`
 
 ### 科幻 / 末世
-
-**标签**：`sci-fi cyberpunk, futuristic technology, post-apocalyptic`
-**色彩**：深蓝+黑+银色，霓虹蓝/电子紫/能量绿点缀
-**人物**：机甲装/战术服/实验室服，科幻武器/全息界面
-**背景**：太空、废墟城市、实验室、空间站
-**光效**：`holographic blue glow, neon rim lighting, energy arcs`
+- 标签：机甲/星际 `sci-fi cyberpunk, futuristic`；天灾囤货 `post-apocalyptic disaster realism`（二选一）
+- 色彩：深蓝+黑+银；天灾囤货 `blizzard blue-grey outside vs warm amber indoor hearth`
+- 人物：机甲装/战术服，或毛衣裹毯暖灯剪影 | 背景：太空、废墟、实验室或极寒雪夜安全屋
+- 光效：`holographic blue glow or warm window contrast`
+- 书名：`clean metallic sans-serif`（赛博向可加 `electric blue glow`） | 笔名：`small white monospace text`
 
 ### 西幻
-
-**标签**：`western high fantasy, epic medieval atmosphere`
-**色彩**：深蓝+暗金+银白，火焰红/魔法紫点缀
-**人物**：骑士铠甲/法师长袍/游侠皮甲，伴随龙/狮鹫
-**背景**：城堡、龙巢、魔法阵、广阔原野
-**光效**：`magic spell glow, dramatic stormy sky, firelight from torches`
+- 标签：`western high fantasy, epic medieval atmosphere`
+- 色彩：深蓝+暗金+银白，焰红/魔紫点缀
+- 人物：骑士/法师/游侠，伴龙或狮鹫 | 背景：城堡、龙巢、魔法阵
+- 光效：`magic spell glow, stormy sky, torch firelight`
+- 书名：`metallic embossed fantasy lettering with glow` | 笔名：`small bronze medieval script`
 
 ### 历史 / 军事
-
-**标签**：`historical Chinese war epic, grand battlefield panorama`
-**色彩**：铁灰+暗红+土黄，金甲光泽/烽火橙点缀
-**人物**：将军铠甲/谋士长袍，持兵器
-**背景**：战场、城墙、军营、烽火
-**光效**：`dramatic battlefield firelight, smoke-filled sky, sunset over war`
+- 标签：`historical Chinese war epic, grand battlefield panorama`
+- 色彩：铁灰+暗红+土黄，金甲/烽火橙点缀
+- 人物：将军铠甲/谋士长袍 | 背景：战场、城墙、军营、朝堂飞檐
+- 光效：`dramatic battlefield firelight, smoke-filled sky, war sunset`
+- 书名：`heavy stone-carved seal script in deep red` | 笔名：`small white Song text above dark red line`
 
 ### 灵异 / 恐怖
-
-**标签**：`Chinese supernatural horror, eerie ghostly atmosphere`
-**色彩**：墨黑+幽绿+暗红，纸白/烛光黄点缀
-**人物**：道士装扮/普通人陷入诡异，鬼影/纸人/僵尸
-**背景**：墓地、古庙、暗巷、棺材
-**光效**：`eerie green glow, flickering candlelight, cold ghostly luminescence`
+- 标签：`Chinese folklore supernatural suspense, restrained eerie atmosphere`
+- 色彩：宣纸灰白+墨黑+朱砂暗红+冷雾青（民俗/纸扎/阴行）；副本可配暗青微光
+- 人物：扎纸匠/道士/普通人立于门廊灯影下，纸人或雾影半隐 | 背景：青砖旧宅、老街纸铺、古庙暗巷
+- 光效：`flickering candlelight against cold blue-grey mist`
+- 书名：`distressed brush lettering in vermilion red or pale bone white` | 笔名：`small faded parchment text`
 
 ### 轻小说 / 二次元
-
-**标签**：`anime light novel cover, vibrant colorful moe style`
-**色彩**：明亮多色，星光/花瓣点缀
-**人物**：Q版/萌系角色，猫耳/翅膀等萌属性
-**背景**：奇幻世界、校园、异世界、星空
-**光效**：`sparkly star effects, magical particle effects, soft luminous glow`
+- 标签：`anime light novel cover, vibrant cel-shaded illustration`
+- 色彩：明快通透多色，高光粒子点缀
+- 人物：少年少女立绘或同人角色（萌系可加Q版/兽耳） | 背景：奇幻世界、校园、星空
+- 光效：`clean anime rim lighting, magical particles, soft glow`
+- 书名：`bold stylized anime logo lettering` | 笔名：`small playful rounded white text`

@@ -86,6 +86,7 @@ export const SKILL_META = {
   'story-deslop': { label: '自然化润色', command: '对以下正文去 AI 味', needsContent: true },
   'story-review': { label: '章节诊断报告', command: '审查这一章并输出报告，不直接修改正文', needsContent: true },
   'story-import': { label: '粘贴文稿分析', command: '分析我粘贴的小说正文结构', needsContent: true },
+  'story-publish': { label: '发布资料准备', command: '整理当前作品的平台发布资料（书名、简介、标签与封面准备）', needsContent: false },
   'story-setup': { label: '写作准备建议', command: '给我一份开始写书前的准备建议，不执行系统部署', needsContent: false },
   'story-relationship': { label: '人物关系图', command: '分析当前作品的人物关系并更新关系图', needsContent: false },
 }

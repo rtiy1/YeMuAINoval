@@ -1,165 +1,84 @@
----
-name: output-contract
-description: |
-  story-short-analyze 输出契约。定义 Stage → 文件映射、_meta.json schema、
-  下游消费规范（story-short-write 读全套 markdown + 原文 + _meta.json 写新短篇）。
-sync-policy: |
-  本文件在 story-short-analyze 与 story-short-write 之间需保持字节一致（byte-equal）。
-  修改任一副本后，必须同步另一副本，并通过 bash scripts/check-shared-files.sh 验证。
-  禁止把本文件加入 IGNORE_NAMES 列表——它必须保持同步，不属于 intentional differences。
----
+# 输出契约、验收清单与报告表达规范
 
-# 输出契约：story-short-analyze ↔ story-short-write
+> `story-short-analyze` 输出与验收的唯一标准。两个时刻均读本文件；下游 `story-short-write` 按固定文件名读取 `拆文报告.md`、`情节节点.md`、`写作手法.md`、`_meta.json` 与 `原文/`，不可重命名。
 
-`story-short-analyze` 拆完一篇短篇后，产物落盘到 `拆文库/{书名}/`。`story-short-write`
-写下一篇同题材短篇时，**同时**读这个目录下的全部产出。
-
----
-
-## 输出目录与文件树
+## 输出目录与 Stage → 文件映射
 
 ```
 拆文库/{书名}/
-├── 原文/                  # 管道前置步骤产出，存放源文件备份
-├── 拆文报告.md             # 人类可读综合报告（Stage 2-6 综合）
-├── 情节节点.md             # Stage 2 情节节点清单
-├── 写作手法.md             # Stage 4 写作手法分析
-└── _meta.json             # 管道元数据 + 结构计数（resume + 验收数值依据）
+├── 原文/          # 源文件备份（重拆保留）
+├── 拆文报告.md     # Stage 2–6 综合报告
+├── 情节节点.md     # 细粒度节点 + 剧情段与连环剧情
+├── 写作手法.md     # 体检表 + 3 段切片 + 核心手法 + 好句与出彩台词 + 核心场面 + 避坑
+└── _meta.json     # 元数据与计数摘要（v2.1）
 ```
 
-**文件名约定**：`拆文报告.md / 情节节点.md / 写作手法.md` 由 `story-short-write` 硬编码
-消费，不可重命名。分析叙事走 markdown，数字/枚举走 `_meta.json.structure_counts`。
-
----
-
-## Stage → 文件映射
-
-| Stage | 名称 | 落地文件 | 主要内容 |
-|-------|------|----------|---------|
-| 2 | 结构+情节节点 | `拆文报告.md`（故事核/结构/梗概段） + `情节节点.md` | 故事核 / 4-6 段结构 / 故事梗概 / 情节节点清单 |
-| 3 | 情感线+爆点 | `拆文报告.md`（情感曲线段+爆点段） | 情感曲线 ≥5 节点 / 爆点 6 维度 / 期待感 |
-| 4 | 反转+写作手法 | `拆文报告.md`（反转段） + `写作手法.md` | 前置反转检查 / 反转分析（铺垫 ≥2） / 写作手法 ≥5 项 |
-| 5 | 人物+开头结尾 | `拆文报告.md`（人物段+首尾段） | 人物分类+功能评估 / 开头分析 / 结尾分析 / 首尾呼应 |
-| 6 | 综合评估 | `拆文报告.md`（综合段） + `_meta.json`（写 structure_counts） | 五维评分 / 爆点性 / 话题性 / 共鸣 ≥3 层 / 可复用结构 ≥3 条 / 节奏速报 |
-
----
+| Stage | 名称 | 落地文件 | 核心产物 |
+|---|---|---|---|
+| 2 | 结构、节点与剧情段 | `拆文报告.md` + `情节节点.md` | 题材、故事核（核心情绪走法+八二）、梗概、五段结构、时间线；节点与剧情段/连环剧情 |
+| 3 | 情感线与爆点 | `拆文报告.md` | 情感曲线、爆点（前 40% vs 后 60%）、五段期待感、钩子与付费断点 |
+| 4 | 反转与写作手法 | `拆文报告.md` + `写作手法.md` | 主反转/报应与前置反转；体检表 + 3 段切片 + 核心手法 + 好句与出彩台词 + 核心场面 |
+| 5 | 人物与首尾 | `拆文报告.md` | 人物与明暗关系、导语与开篇、收尾与呼应、钩子回收 |
+| 6 | 综合评估与写计数 | `拆文报告.md` + `写作手法.md` + `_meta.json` | 五维评估、主结构、投稿层、源文短板（把最要命的 1–3 条同步写进避坑提醒）、可复用结构与计数 |
 
 ## `_meta.json` schema
 
-`_meta.json` 是管道元数据 + 结构计数。**不放分析内容**，只放数字和枚举——给验收
-检查做完整性校验用。分析叙事都在 `拆文报告.md` 里。
-
 ```jsonc
 {
-  "version": "2.0",
-  "word_count": 5234,                   // 源文字数（Phase 1 探针填入）
-  "genre_detected": "追妻",             // Phase 1 题材识别；未识别填 "通用"
-  "created_at": "{ISO8601 时间戳}",      // 拆文启动时间，写入时填当前 UTC
-  "stages_completed": [2, 3, 4, 5],     // 已完成 Stage，按完成顺序 append
-  "last_stage_in_progress": null,       // 当前正在执行的 Stage；空闲为 null
-
-  "structure_counts": {                 // Stage 6 完成时一次性写入；structure_counts 数值校验依据
-    "beats": 5,                         // 结构段数（结构划分，开端/发展/高潮/结局，Stage 2）
-    "hooks": 4,                         // 钩子数（Stage 3）
-    "setup_clues": 3,                   // 反转铺垫线索数（Stage 4）
-    "character_archetypes": 3,          // 有反差人物数（Stage 5）
-    "reusable_structures": 3,           // 可复用手法条数（Stage 6）
-    "reversal_type": "视角反转"          // 反转类型枚举（视角/身份/动机/时间线/信息/认知/无反转）；甜宠/喜剧/报应型填「无反转」
+  "version": "2.1",
+  "word_count": 10240,                  // measure-short-metrics.js 实测 total_chars
+  "genre_detected": "追妻火葬场",        // analysis-short-genres.md 枚举之一或「通用短篇」
+  "created_at": "{ISO8601 UTC}",
+  "stages_completed": [2, 3, 4, 5],
+  "last_stage_in_progress": null,
+  "structure_counts": {                 // Stage 6 一次性写入；照实填，可为 0
+    "beats": 5,                         // 五段结构实际段数（≥1）
+    "hooks": 6,                         // 成立的钩子数（Stage 3）
+    "setup_clues": 3,                   // 反转铺垫线索数（Stage 4；无反转填 0）
+    "character_archetypes": 2,          // 有反差人物数（Stage 5）
+    "reusable_structures": 2,           // 可复用结构条数（Stage 6）
+    "reversal_type": "视角反转",         // 视角反转/身份反转/动机反转/时间线反转/信息反转/认知反转/无反转
+    "plot_units": 4,                    // 可选：剧情段条数（情节节点.md）
+    "plot_chains": 1,                   // 可选：连环剧情条数（情节节点.md）
+    "golden_quotes": 4                  // 可选：好句与出彩台词条数（写作手法.md）
+  },
+  "voice_metrics": {                    // Stage 6 写入，与 写作手法.md「量化网感体检表」一致
+    "median_para_chars": 20,            // 脚本实测段长中位（字）
+    "single_sentence_para_rate": 0.85,  // 脚本实测单句成段率（0~1）
+    "dialogue_ratio": 0.32,             // 脚本实测对话占比（0~1）
+    "first_dialogue_char": 110,         // 脚本实测首对话出现字位（无对话填 null）
+    "hook_rate": 0.75,                  // 非末节节尾卡点率（0~1）
+    "paywall_ratio": 0.38,              // 可选：实测付费断点累计字数占比（0~1 或 null）
+    "ending_type": "明账清算"            // 明账清算/火葬场追悔/HE发糖/细思极恐留白/克制回甘/开放式
   }
 }
 ```
 
-### 写入顺序（crash safety）
+> `version: "2.1"` 约定：新增 `voice_metrics` 在 2.1 为必填阻断项，下游读旧 2.0 产出视为可选兼容；字段改名或破坏性变更才升 major。
 
-1. **Stage N 开始前**：`last_stage_in_progress = N`，写盘。
-2. **Stage N 文件写完后**：non-empty + 最小长度合理性检查（如 `拆文报告.md` 新增段 ≥ 200 字）。
-3. **通过**：清空 `last_stage_in_progress`，append `N` 到 `stages_completed[]`。
-4. **失败**：`stages_completed` 不动，`last_stage_in_progress` 保留为 `N`。
-5. **Stage 6 完成时额外动作**：把 `structure_counts` 一次性算出并写入 `_meta.json`，
-   然后才进入验收。
+## 写入顺序与 Resume 协议
 
-### Resume 协议
+1. **开始前**：写入 `last_stage_in_progress = N`。
+2. **写完后**：核验文件非空且新增合理（如 `拆文报告.md` 本阶段 ≥200 字；Stage 4 确认 `写作手法.md` 含体检表与 3 段切片）。
+3. **提交进度**：Stage 2–5 清空 `last_stage_in_progress` 并追加 `N` 至 `stages_completed[]`；Stage 6 须先写入 `structure_counts` 与 `voice_metrics` 并跑通下方三道验收，全过才清空 `last_stage_in_progress` 并追加 `6`。失败则保留 `last_stage_in_progress = N`。
+4. **续跑与覆盖**：
+   - 续跑前若旧 `genre_detected` 已退役，按原文和 Stage 2 重新核定现行类型。按主冲突和结局重判，禁按旧标签直接换名。只更新题材字段和报告中的分类，保留原文与已完成阶段，重跑校验。
+   - `last_stage_in_progress` 非空 → 该阶段半成品不可信，截断已追加半截后**从头重跑**（仅 Stage 6 验收未过则只补漏重验）。
+   - `last_stage_in_progress` 为空且未含 `6` → 从 `max(stages_completed)+1` 续跑（空数组从 Stage 2 起）。
+   - 已含 `6` → 只提供覆盖或取消；覆盖时先归档旧产出至 `拆文库/{书名}/_archive_{时间戳}/`（保留 `原文/` 不动）。
 
-- `last_stage_in_progress` 非空 → 该 Stage 上次中断，**从头**重跑（不复用半成品）。
-- `last_stage_in_progress` 为空 → 从 `max(stages_completed) + 1` 开始。
-- `stages_completed` 含 6 → 已完成，询问用户覆盖/取消。
+## Stage 6 三道验收接入点
 
-**Stage 6 = 内容写完 AND 验收通过**。验收未过前 `last_stage_in_progress` 保持 `6`、`stages_completed` 不含 `6`；resume 时正文/structure_counts 已在盘上，只重跑验收检查，不重写 Stage 6 正文。
+1. **报告表达自检**：只扫 `拆文报告.md` 中分析师本人文字，跳过源文引用（`>` 行、表格原文引号、语感切片），不改源文也不评源文是否 AI 写。
+   - **三要素**：每个核心判断写清「结论 + 原文证据/位置 + 读者效果」；证据不足写「证据不足/待复核」。
+   - **高风险措辞（命中须修订）**：先否定再翻转套句（「不是 A，而是 B」）、空转提示语（「不难发现/显而易见/值得注意的是」）、正文式预告（「命运的齿轮/才刚刚开始」）、无证据万能赞词（「淋漓尽致/层层递进/节奏紧凑」）、机械切碎（「首先/其次/再次/最后」）、猜测作者心理（「作者想告诉我们」）。
+2. **`_meta.json` 与格式脚本校验**：运行 `node scripts/validate-short-output.js 拆文库/{书名}` 自动核查必填文件、`_meta.json`（`beats ≥ 1`、非负计数、合法枚举、`voice_metrics` 6 项）及 `写作手法.md` 体检表与 3 段切片，并复核计数与报告正文一致。
+3. **`[BLOCK]` 项扫描**：核查下表全部 `[BLOCK]` 项。源文确实没有的项写明「源文没有」并附依据即算通过；缺项阻断回补。`[WARN]` 缺项不阻断，记入 `拆文报告.md` 末尾「待补」清单。
 
----
+## 质量检查清单
 
-## 验收接入点
-
-Stage 6 内容写完后、`stages_completed[6]` append 前，跑三道检查：
-
-### Step 1：拆文报告 AI 腔自检
-
-扫描 `拆文报告.md` 全文 against 拆文流程本地加载的禁用词表与报告 AI 腔规则。
-这是拆文报告质量门；成稿去 AI 规则由写作流程在自己的 Skill 内维护，不跨 Skill 读取参考文件，也不要把两套规则混用。
-命中 → 不写 `stages_completed[6]`，列出位置请用户修订**拆文报告本身**的 AI 腔
-（源文里有 AI 腔不算——这里扫的是分析师写的报告）。
-
-### Step 2：`_meta.json.structure_counts` 数值校验
-
-| 字段 | 最低值 | 不达标 |
-|------|--------|--------|
-| `structure_counts.beats` | ≥ 4（结构段：开端/发展/高潮/结局）| 阻断 |
-| `structure_counts.hooks` | ≥ 3 | 阻断 |
-| `structure_counts.setup_clues` | ≥ 3（reversal_type=无反转时跳过本行）| 阻断 |
-| `structure_counts.character_archetypes` | ≥ 2 | 阻断 |
-| `structure_counts.reusable_structures` | ≥ 3 | 阻断 |
-| `structure_counts.reversal_type` | 在枚举内（含「无反转」）| 阻断 |
-| `genre_detected` | 非空 | 阻断 |
-
-> 情节节点数不设阈值，按 `情节节点.md` 的语义变化边界提取（见 material-decomposition.md），不在本表。`beats` 是结构段数，不是情节节点数。
-
-### Step 3：`story-short-analyze` BLOCK 项扫描
-
-扫拆文流程本地加载的输出模板，确认所有 `[BLOCK]` 标注项对应的产出段均在 `拆文报告.md` 出现。
-任一缺失 → 阻断。`[WARN]` 项 → 写入拆文报告末尾「待补」清单，不阻断。
-
-### Step 4：通过
-
-清空 `_meta.json.last_stage_in_progress`，append `6` 到 `stages_completed[]`，提示
-用户「拆解完成，可调用 `/story-short-write` 写下一篇」。
-
----
-
-## 下游消费规范（story-short-write 怎么用）
-
-> `story-short-write` 当前硬编码读 `拆文报告.md / 情节节点.md / 写作手法.md` 三个 markdown。
-> `_meta.json` 是可选增强：read 容忍，不存在不阻塞写作。
-
-| 文件 | 角色 | 怎么读 |
-|------|------|--------|
-| `_meta.json`（可选）| 数字门面 + 题材识别 | 看 `genre_detected` 决定哪个题材标尺，读 `structure_counts` 确认拆文完整性，读 `structure_counts.reversal_type` 选反转骨架 |
-| `拆文报告.md` | 分析叙事主体 | 读「故事核」「结构」「情感曲线」「爆点」「反转分析」「人物」「五维评分」「共鸣分析」「可复用结构」「同类型写作动作」段，是 writer 的主输入 |
-| `情节节点.md` | 节奏锚点 | 看每个节点的字数位置 + 功能 + 触发事件，给新故事排节奏 |
-| `写作手法.md` | 手法库 | POV / 对话 / 时间 / 信息控制 等具体手法 + 原文示例，新篇里复用 |
-| `原文/` | 语感源 | 抄对话调子、节奏、画面感、打脸张力。**不抄具体情节**，抄写法。 |
-
-### 写作流程建议
-
-1. 看 `_meta.json.genre_detected` 和 `structure_counts.reversal_type` 选骨架。
-2. 读 `拆文报告.md` 的「核心手法」「共鸣分析」「可复用结构」段，决定要保留 / 调整哪些。
-3. 读 `情节节点.md` 把节奏锚点抄到新故事的字数位置上。
-4. 写场景时翻 `写作手法.md` + `原文/`，参考具体写法。
-5. 写完后（可选）在新文档 frontmatter 写 `derived_from: 拆文库/{书名}/` 追溯。
-
-### 维护者本地烟雾测试
-
-```bash
-ls 拆文库/{书名}/   # 应有：原文/ 拆文报告.md 情节节点.md 写作手法.md _meta.json
-/story-short-write 拆文库/{书名}/
-# 通过：输出 8000+ 字同题材新短篇，prose 有源文对话节奏和画面感
-# 失败：写得像填空 / 或 short-write 找不到三个 markdown
-```
-
----
-
-## 版本约定
-
-- `_meta.json.version` 与本文件 `sync-policy` 联动。
-- breaking change（字段重命名 / 类型变更 / 必填变更）必须 bump major version 并同步两侧
-  副本，CI 通过 `scripts/check-shared-files.sh` 拦截单边修改。
-- additive change（新增可选字段）可 bump minor；producer、consumer 与两侧副本必须在同一变更中升级到当前 schema。
+- **Stage 2**：`[BLOCK]` 题材合法；故事核（核心情绪走法+八二）；五段结构含字数/占比/功能（半成品实录已有段）；节点覆盖真实变化、含原话与节号/字位/情绪。`[WARN]` 剧情段与连环剧情、结局类型、视角与时间线。
+- **Stage 3**：`[BLOCK]` 情感曲线（首尾及转折点+曲线特征）；爆点 6 维与前 40%/后 60% 分布；钩子与付费断点（含卡点率）。`[WARN]` 每点钩子标注、期待感表。
+- **Stage 4**：`[BLOCK]` 反转类型与线索（无反转写明）；`写作手法.md` 含 **9 项实测体检表**（脚本填入，禁估猜）+ **3 段 150–250 字原样切片**（导语/交锋/高潮，甜宠取拉扯与高糖）+ ≥5 项核心手法。`[WARN]` 前置反转、误导方向、对话模式、好句与出彩台词（3–6 条）及核心场面信息展开（1–3 场）。
+- **Stage 5**：`[BLOCK]` 全部有名人物（分类、反差标签与拉仇恨/共情点）；导语/前 3 句原引、首冲突与开篇检查。`[WARN]` 反差对照、关系演变、收尾呼应与钩子回收。
+- **Stage 6**：`[BLOCK]` 五维评估附原文依据；主结构表；可复用结构含适用流派/失败条件/禁照搬；`_meta.json` 合法写入。`[WARN]` 一句话评价、投稿层、源文短板（最要命的 1–3 个坑同步写进 `写作手法.md` 避坑提醒）。

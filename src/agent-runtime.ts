@@ -476,7 +476,8 @@ export const STORY_AGENT_RUNTIME_INFO = Object.freeze({
 let skillCache: Promise<Map<string, Skill>> | undefined;
 
 function frontmatterValue(source: string, key: string): string {
-	const frontmatter = source.startsWith("---\n") ? source.slice(4, source.indexOf("\n---", 4)) : "";
+	const normalized = source.replace(/\r\n?/g, "\n");
+	const frontmatter = normalized.startsWith("---\n") ? normalized.slice(4, normalized.indexOf("\n---", 4)) : "";
 	const match = new RegExp(`^${key}:\\s*(.+)$`, "m").exec(frontmatter);
 	const value = match?.[1]?.trim() ?? "";
 	if (
@@ -524,6 +525,7 @@ function routeStorySkill(message: string): string {
 	if (/去\s*ai|去味|自然化|润色/.test(text)) return "story-deslop";
 	if (/审稿|审查|诊断|review/.test(text)) return "story-review";
 	if (/导入|反向解析/.test(text)) return "story-import";
+	if (/发布资料|建书表单|建书资料|上架准备/.test(text)) return "story-publish";
 	if (/短篇/.test(text) && /拆|分析/.test(text)) return "story-short-analyze";
 	if (/长篇/.test(text) && /拆|分析/.test(text)) return "story-long-analyze";
 	if (/短篇/.test(text) && /榜|选题|趋势/.test(text)) return "story-short-scan";
