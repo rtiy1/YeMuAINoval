@@ -1994,7 +1994,11 @@ export function EditorWorkspace({
   const assistantAwaitingInput = Boolean(latestAgentRun && agentRunEffectiveStatus(latestAgentRun) === 'needs_input')
   const goalStatusLabel = assistantRunning ? '执行中' : assistantAwaitingInput ? '等待选择' : '就绪'
   const lastAttemptUsage = (Array.isArray(latestAgentRun?.usageHistory) ? latestAgentRun.usageHistory : []).filter((e) => e?.usage && typeof e.usage === 'object').at(-1)
-  const lastAttemptTokens = lastAttemptUsage ? Math.max(0, Number(lastAttemptUsage.usage.input_tokens || 0)) + Math.max(0, Number(lastAttemptUsage.usage.cached_input_tokens || 0)) : null
+  const lastAttemptTokens = lastAttemptUsage
+    ? (Number(lastAttemptUsage.usage.context_tokens) > 0
+      ? Math.max(0, Number(lastAttemptUsage.usage.context_tokens))
+      : Math.max(0, Number(lastAttemptUsage.usage.input_tokens || 0)) + Math.max(0, Number(lastAttemptUsage.usage.cached_input_tokens || 0)))
+    : null
   const agentContextUsed = Math.max(0, lastAttemptTokens ?? estimateStoryContextTokens(assistantMessages, draft))
   const agentContextPercent = Math.min(100, Math.round((agentContextUsed / Math.max(100, agentContextWindow)) * 100))
   const agentContextLabel = `上下文已使用 ${agentContextPercent}% · ${compactTokenCount(agentContextUsed)} / ${compactTokenCount(agentContextWindow)} Tokens`

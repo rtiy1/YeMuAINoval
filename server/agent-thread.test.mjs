@@ -616,3 +616,38 @@ test('thread public response restores task source without exposing raw input', (
   assert.equal(Object.hasOwn(output.turns[0].task, 'input'), false)
   assert.equal(taskResultText(task), '已润色')
 })
+
+test('turn items ignore trivial punctuation-only output noise and keep latest context_tokens', () => {
+  const items = agentTurnItems(
+    { id: 'turn-noise', taskId: 'task-noise', message: '帮我规划开局' },
+    {
+      id: 'task-noise',
+      status: 'completed',
+      events: [
+        { id: 'e1', type: 'tool', status: 'completed', label: 'glob', meta: { toolName: 'glob', arguments: { pattern: '*' } } },
+        { id: 'e2', type: 'output', status: 'completed', meta: { outputSegment: true, text: '.' } },
+        { id: 'e3', type: 'output', status: 'completed', meta: { outputSegment: true, text: '  。 ' } },
+        { id: 'e4', type: 'output', status: 'completed', meta: { outputSegment: true, text: '真正的内容。' } },
+      ],
+      result: { result: { output: '真正的内容。' } },
+    },
+  )
+  const agentMessages = items.filter((item) => item.type === 'agentMessage')
+  assert.equal(agentMessages.length, 1)
+  assert.equal(agentMessages[0].content[0].text, '真正的内容。')
+
+  const task = { interactionAttempt: 1 }
+  accumulateTaskUsage(task, {
+    run_id: 'r1',
+    status: 'completed',
+    result: { usage: { input_tokens: 1000, cached_input_tokens: 5000, output_tokens: 200, total_tokens: 6200, context_tokens: 6000 } },
+  })
+  accumulateTaskUsage(task, {
+    run_id: 'r2',
+    status: 'completed',
+    result: { usage: { input_tokens: 1500, cached_input_tokens: 8000, output_tokens: 300, total_tokens: 9800, context_tokens: 9500 } },
+  })
+  assert.equal(task.usage.input_tokens, 2500)
+  assert.equal(task.usage.cached_input_tokens, 13000)
+  assert.equal(task.usage.context_tokens, 9500)
+})

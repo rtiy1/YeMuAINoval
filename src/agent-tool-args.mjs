@@ -4,6 +4,7 @@ export const tuiToolNames = {
   write_story_file: 'write',
   edit_story_file: 'edit',
   read_story_skill: 'read',
+  run_local_shell: 'bash',
   request_user_input: 'ask',
   submit_story_result: 'resolve',
 }

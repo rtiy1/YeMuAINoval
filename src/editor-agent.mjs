@@ -477,22 +477,159 @@ function parseMarkdownTableChoices(lines) {
   return null
 }
 
+const MARKDOWN_OPTION_PUNCTUATED_RE = /^\s*(?:[-*+]\s*)?(?:\*\*)?([A-H])(?:\*\*)?\s*(?:[.、:：]|[—–-]{1,2})\s*(.+?)\s*$/i
+const MARKDOWN_OPTION_SPACED_BOLD_RE = /^\s*[-*+]\s+\*\*([A-H])\s+([^*]+?)\*\*(.*)$/i
+const MARKDOWN_OPTION_SPACED_PLAIN_RE = /^\s*[-*+]\s+([A-H])\s+([^\s].+?)\s*$/
+const MARKDOWN_NUMBERED_QUESTION_RE = /^\s*(?:#{1,6}\s*)?(?:\*\*)?(?:(?:问题|第)\s*)?([1-6])(?:[.、:：)]|\s+)(.+?)(?:\*\*)?\s*$/
+
+function matchMarkdownOptionLine(line) {
+  let match = line.match(MARKDOWN_OPTION_PUNCTUATED_RE)
+  if (match) {
+    return { key: match[1].toUpperCase(), label: cleanAgentChoiceText(match[2]) }
+  }
+  match = line.match(MARKDOWN_OPTION_SPACED_BOLD_RE)
+  if (match) {
+    const label = cleanAgentChoiceText(`${match[2]}${match[3] ? ` ${match[3]}` : ''}`)
+    if (label) return { key: match[1].toUpperCase(), label }
+  }
+  match = line.match(MARKDOWN_OPTION_SPACED_PLAIN_RE)
+  if (match) {
+    const label = cleanAgentChoiceText(match[2])
+    if (label && /[\u4e00-\u9fff]/.test(label)) return { key: match[1].toUpperCase(), label }
+  }
+  return null
+}
+
+function splitOptionLabelAndDescription(rawLabel, bodyLines) {
+  const cleanLabel = cleanAgentChoiceText(rawLabel)
+  const extra = bodyLines.map((line) => cleanAgentChoiceText(line)).filter(Boolean).join(' ')
+  return {
+    label: cleanLabel,
+    description: extra.slice(0, 300),
+  }
+}
+
+function parseMultiQuestionMarkdownChoices(lines) {
+  const headings = []
+  for (let index = 0; index < lines.length; index += 1) {
+    const raw = lines[index]
+    if (/^\s*[-*+]\s+/.test(raw)) continue
+    const match = raw.match(MARKDOWN_NUMBERED_QUESTION_RE)
+    if (!match) continue
+    const qText = cleanAgentChoiceText(match[2])
+    if (!qText || qText.length < 3) continue
+    headings.push({ index, number: Number(match[1]), text: qText })
+  }
+  if (!headings.length) return null
+
+  const parsedQuestions = []
+  let firstHeadingIndex = -1
+  let lastOptionBlockEnd = -1
+
+  for (let h = 0; h < headings.length; h += 1) {
+    const current = headings[h]
+    const nextStart = h + 1 < headings.length ? headings[h + 1].index : lines.length
+    const optionStarts = []
+    for (let index = current.index + 1; index < nextStart; index += 1) {
+      const matched = matchMarkdownOptionLine(lines[index])
+      if (matched) optionStarts.push({ index, ...matched })
+    }
+    if (optionStarts.length < 2 || optionStarts.length > 6) continue
+    if (new Set(optionStarts.map((item) => item.key)).size !== optionStarts.length) continue
+
+    if (firstHeadingIndex < 0) firstHeadingIndex = current.index
+    const options = []
+    for (let o = 0; o < optionStarts.length; o += 1) {
+      const opt = optionStarts[o]
+      const optEnd = o + 1 < optionStarts.length ? optionStarts[o + 1].index : nextStart
+      const bodyLines = []
+      let consumedEnd = opt.index
+      for (let lineIndex = opt.index + 1; lineIndex < optEnd; lineIndex += 1) {
+        const candidate = lines[lineIndex]
+        const trimmed = candidate.trim()
+        if (!trimmed) {
+          // Stop collecting description after a blank line on the last option of the last heading
+          // so trailing hints stay in `hint` instead of bleeding into the last option.
+          if (o === optionStarts.length - 1 && h === headings.length - 1) break
+          continue
+        }
+        if (o === optionStarts.length - 1 && h === headings.length - 1 && !/^\s+/.test(candidate) && !/^[*_]/.test(trimmed)) {
+          break
+        }
+        bodyLines.push(trimmed)
+        consumedEnd = lineIndex
+      }
+      if (consumedEnd > lastOptionBlockEnd) lastOptionBlockEnd = consumedEnd
+      const { label, description } = splitOptionLabelAndDescription(opt.label, bodyLines)
+      options.push({
+        key: opt.key,
+        label,
+        description,
+        reply: `${opt.key}：${label}`,
+      })
+    }
+
+    const questionText = firstChoiceQuestion(current.text) || current.text
+    const colonSplit = questionText.split(/[：:]/)
+    const header = colonSplit.length > 1 && colonSplit[0].trim().length <= 16
+      ? colonSplit[0].trim()
+      : `选择 ${parsedQuestions.length + 1}`
+    parsedQuestions.push({
+      id: `choice_q_${parsedQuestions.length + 1}`,
+      header,
+      question: questionText,
+      isOther: true,
+      options,
+    })
+  }
+
+  if (parsedQuestions.length < 2) return null
+  const limited = parsedQuestions.slice(0, 3)
+  return {
+    intro: cleanAgentChoiceText(lines.slice(0, firstHeadingIndex).join('\n')),
+    question: limited[0].question,
+    hint: lastOptionBlockEnd >= 0 ? cleanAgentChoiceText(lines.slice(lastOptionBlockEnd + 1).join('\n')) : '',
+    options: limited[0].options,
+    questions: limited,
+  }
+}
+
 export function parseAgentChoicePrompt(value) {
   const lines = String(value || '').replace(/\r\n?/g, '\n').split('\n')
-  const optionPattern = /^\s*(?:[-*+]\s*)?(?:\*\*)?([A-H])(?:\*\*)?\s*(?:[.、:：]|[—–-]{1,2})\s*(.+?)\s*$/i
+  const multi = parseMultiQuestionMarkdownChoices(lines)
+  if (multi) return multi
+
   const matches = lines
     .map((line, index) => {
-      const match = line.match(optionPattern)
-      return match ? { index, key: match[1].toUpperCase(), label: cleanAgentChoiceText(match[2]) } : null
+      const match = matchMarkdownOptionLine(line)
+      return match ? { index, ...match } : null
     })
     .filter(Boolean)
 
-  if (matches.length < 2 || new Set(matches.map((item) => item.key)).size !== matches.length) {
+  if (matches.length < 2 || matches.length > 6 || new Set(matches.map((item) => item.key)).size !== matches.length) {
     return parseMarkdownTableChoices(lines)
   }
 
   const firstOptionIndex = matches[0].index
-  const lastOptionIndex = matches.at(-1).index
+  let lastOptionEnd = matches.at(-1).index
+  const options = matches.map((item, idx) => {
+    const nextIdx = idx + 1 < matches.length ? matches[idx + 1].index : lines.length
+    const bodyLines = []
+    for (let lineIndex = item.index + 1; lineIndex < nextIdx; lineIndex += 1) {
+      const candidate = lines[lineIndex]
+      const trimmed = candidate.trim()
+      if (!trimmed) {
+        if (idx === matches.length - 1) break
+        continue
+      }
+      if (idx === matches.length - 1 && !/^\s+/.test(candidate) && !/^[*_]/.test(trimmed)) break
+      bodyLines.push(trimmed)
+      if (idx === matches.length - 1) lastOptionEnd = lineIndex
+    }
+    const { label, description } = splitOptionLabelAndDescription(item.label, bodyLines)
+    return { key: item.key, label, description, reply: `${item.key}：${label}` }
+  })
+
   let headingIndex = -1
   for (let index = firstOptionIndex - 1; index >= 0; index -= 1) {
     if (/障碍问题|需要你选择|请选择|请确认|选择一个|确认一项/.test(lines[index])) {
@@ -505,13 +642,13 @@ export function parseAgentChoicePrompt(value) {
   const introEnd = headingIndex >= 0 ? headingIndex : questionStart
   const intro = cleanAgentChoiceText(lines.slice(0, introEnd).join('\n'))
   const question = firstChoiceQuestion(lines.slice(questionStart, firstOptionIndex).join('\n')) || '请选择一个方向继续'
-  const hint = cleanAgentChoiceText(lines.slice(lastOptionIndex + 1).join('\n'))
+  const hint = cleanAgentChoiceText(lines.slice(lastOptionEnd + 1).join('\n'))
 
   return {
     intro,
     question,
     hint,
-    options: matches.map(({ key, label }) => ({ key, label, description: '', reply: `${key}：${label}` })),
+    options,
   }
 }
 

@@ -789,3 +789,89 @@ test("file requests are corrected when the model only describes a plan", async (
 		fetchSpy.mockRestore();
 	}
 });
+
+test("plain-markdown multi-question choices are automatically upgraded into interactive needs_input cards", async () => {
+	const markdownChoices = `你定的方向我已经记下来了：道科合一 + 自立门派。
+
+接下来补两个最影响开局的选择。直接回我类似“1A、2A”的组合就行：
+
+**1. 无名无姓的开局：第一章从哪儿爬起来？**
+- **A 矿场黑户，反杀后占矿立派（推荐）**
+  穿成无籍矿奴，反杀管事夺下废矿脉。
+- **B 乱葬岗爬出，拿残尸推功法收徒**
+  系统扫描残尸经脉补全残卷。
+
+**2. 金手指形态？**
+- **A 随身实验室**
+  解析灵气分子并手搓符文电路。
+- **B 词条扫描仪**
+  标红功法错漏并自动推演升级。`;
+	const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(
+		Object.assign(
+			async (): Promise<Response> => deepSeekSseResponse(markdownChoices),
+			{ preconnect: globalThis.fetch.preconnect },
+		),
+	);
+	try {
+		const response = await runStoryAgent({
+			message: "道科合一，自立门派，帮我开书",
+			skill: "story-long-write",
+			payload: { tool_policy: { mutateStoryData: "allow" } },
+			model_config: {
+				provider: "openai",
+				api_base_url: "https://proxy.example.com/v1",
+				api_key: "test-key",
+				model: "kimi-k3.2-flash",
+			},
+		});
+		expect(response.status).toBe("needs_input");
+		expect(response.result.question?.questions.length).toBe(2);
+		expect(response.result.question?.questions[0]?.options[0]?.label).toContain("矿场黑户");
+		expect(response.result.question?.questions[0]?.options[0]?.description).toContain("穿成无籍矿奴");
+		expect(response.result.output).toContain("道科合一");
+		expect(response.result.output).not.toContain("乱葬岗爬出");
+		expect(response.result.usage?.context_tokens).toBe(20);
+	} finally {
+		fetchSpy.mockRestore();
+	}
+});
+
+test("run_local_shell resolves Git Bash / bun env and executes skill scripts cleanly", async () => {
+	const responses = [
+		deepSeekToolSseResponse("call-shell-1", "run_local_shell", {
+			command: 'echo "SKILLS=$STORY_SKILLS_DIR" && bun --version',
+		}),
+		deepSeekSseResponse("命令执行成功。"),
+	];
+	const toolEvents: Array<{ phase: string; toolName: string; output?: string; isError?: boolean }> = [];
+	let calls = 0;
+	const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(
+		Object.assign(
+			async (): Promise<Response> => responses[calls++] ?? deepSeekSseResponse("完成"),
+			{ preconnect: globalThis.fetch.preconnect },
+		),
+	);
+	try {
+		const response = await runStoryAgent({
+			message: "检查本地脚本环境",
+			skill: "story-setup",
+			payload: { tool_policy: { localShell: "allow" } },
+			model_config: {
+				provider: "openai",
+				api_base_url: "https://proxy.example.com/v1",
+				api_key: "test-key",
+				model: "my-test-model",
+			},
+		}, {
+			localShellWorkspace: process.cwd(),
+			onToolEvent: (event) => toolEvents.push(event),
+		});
+		expect(response.status).toBe("completed");
+		const endEvent = toolEvents.find((event) => event.phase === "end" && event.toolName === "run_local_shell");
+		expect(endEvent?.isError).toBe(false);
+		expect(endEvent?.output).toContain("SKILLS=");
+		expect(endEvent?.output).toContain("1.3.14");
+	} finally {
+		fetchSpy.mockRestore();
+	}
+});

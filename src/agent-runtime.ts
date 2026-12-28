@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
+import * as crypto from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { Agent, type AgentPromptOptions } from "@yemu/agent-core/agent";
@@ -22,6 +23,7 @@ import requestUserInputDescription from "./prompts/tool-request-user-input.md" w
 import runLocalShellDescription from "./prompts/tool-run-local-shell.md" with { type: "text" };
 import submitStoryResultDescription from "./prompts/tool-submit-story-result.md" with { type: "text" };
 import writeStoryFileDescription from "./prompts/tool-write-story-file.md" with { type: "text" };
+import { parseAgentChoicePrompt } from "./editor-agent.mjs";
 import {
 	createStoryFileWorkspace,
 	mergeStoryFileArtifacts,
@@ -220,6 +222,7 @@ export interface StoryAgentUsage {
 	output_tokens: number;
 	reasoning_output_tokens: number;
 	total_tokens: number;
+	context_tokens?: number;
 	estimated: boolean;
 }
 
@@ -892,24 +895,85 @@ const LOCAL_SHELL_BLOCKED_PATTERNS: RegExp[] = [
 	/\b(format|diskpart)\b/i,
 ];
 
-let cachedLocalShell: { file: string; args: string[] } | undefined;
+let cachedLocalShell: { file: string; args: string[]; kind: "bash" | "cmd" | "sh" } | undefined;
 
-function localShellInvocation(command: string): { file: string; args: string[] } {
+function windowsGitBashCandidates(): string[] {
+	const candidates: string[] = [];
+	const seen = new Set<string>();
+	const add = (value: string | undefined) => {
+		const trimmed = value?.trim();
+		if (!trimmed) return;
+		const key = trimmed.toLowerCase();
+		if (seen.has(key)) return;
+		seen.add(key);
+		candidates.push(trimmed);
+	};
+
+	const gitProbe = spawnSync("where.exe", ["git"], { encoding: "utf8", windowsHide: true });
+	if (!gitProbe.error && gitProbe.status === 0 && gitProbe.stdout) {
+		for (const rawLine of gitProbe.stdout.split(/\r?\n/)) {
+			const gitExe = rawLine.trim();
+			if (!gitExe) continue;
+			const gitRoot = path.resolve(path.dirname(gitExe), "..");
+			add(path.join(gitRoot, "bin", "bash.exe"));
+			add(path.join(gitRoot, "usr", "bin", "bash.exe"));
+		}
+	}
+
+	const localAppData = process.env.LOCALAPPDATA;
+	if (localAppData) add(path.join(localAppData, "Programs", "Git", "bin", "bash.exe"));
+	add("C:\\Program Files\\Git\\bin\\bash.exe");
+	add("C:\\Program Files (x86)\\Git\\bin\\bash.exe");
+	add("bash.exe");
+	add("bash");
+	return candidates;
+}
+
+function localShellInvocation(command: string): { file: string; args: string[]; kind: "bash" | "cmd" | "sh" } {
 	if (!cachedLocalShell) {
 		if (process.platform === "win32") {
-			for (const candidate of ["bash.exe", "bash", "C:\\Program Files\\Git\\bin\\bash.exe"]) {
+			for (const candidate of windowsGitBashCandidates()) {
 				const probe = spawnSync(candidate, ["-lc", "true"], { stdio: "ignore", windowsHide: true });
-				if (!probe.error) {
-					cachedLocalShell = { file: candidate, args: ["-lc"] };
+				if (!probe.error && probe.status === 0) {
+					cachedLocalShell = { file: candidate, args: ["-lc"], kind: "bash" };
 					break;
 				}
 			}
-			cachedLocalShell ??= { file: process.env.COMSPEC || "cmd.exe", args: ["/d", "/s", "/c"] };
+			cachedLocalShell ??= { file: process.env.COMSPEC || "cmd.exe", args: ["/d", "/s", "/c"], kind: "cmd" };
 		} else {
-			cachedLocalShell = { file: process.env.SHELL || "sh", args: ["-c"] };
+			cachedLocalShell = { file: process.env.SHELL || "sh", args: ["-c"], kind: "sh" };
 		}
 	}
-	return { file: cachedLocalShell.file, args: [...cachedLocalShell.args, command] };
+	return { file: cachedLocalShell.file, args: [...cachedLocalShell.args, command], kind: cachedLocalShell.kind };
+}
+
+function buildLocalShellEnv(cwd: string, shellKind: "bash" | "cmd" | "sh"): NodeJS.ProcessEnv {
+	const bunDir = path.dirname(process.execPath);
+	const sep = path.delimiter;
+	const existingPath = process.env.PATH || process.env.Path || "";
+	const nextPath = existingPath.toLowerCase().includes(bunDir.toLowerCase())
+		? existingPath
+		: `${bunDir}${sep}${existingPath}`;
+	const workspaceVar = process.platform === "win32" && shellKind === "bash" ? cwd.replaceAll("\\", "/") : cwd;
+	const skillsVar = process.platform === "win32" && shellKind === "bash" ? skillsRoot.replaceAll("\\", "/") : skillsRoot;
+	const bunVar = process.platform === "win32" && shellKind === "bash"
+		? process.execPath.replaceAll("\\", "/")
+		: process.execPath;
+	return {
+		...process.env,
+		PATH: nextPath,
+		...(process.platform === "win32" ? { Path: nextPath } : {}),
+		STORY_WORKSPACE: workspaceVar,
+		STORY_SKILLS_DIR: skillsVar,
+		STORY_BUN: bunVar,
+	};
+}
+
+function normalizeCmdShellCommand(command: string, cwd: string): string {
+	return command
+		.replace(/\$\{STORY_WORKSPACE\}|\$STORY_WORKSPACE\b/g, cwd)
+		.replace(/\$\{STORY_SKILLS_DIR\}|\$STORY_SKILLS_DIR\b/g, skillsRoot)
+		.replace(/\$\{STORY_BUN\}|\$STORY_BUN\b/g, process.execPath);
 }
 
 interface LocalShellResult {
@@ -933,10 +997,12 @@ function executeLocalShellCommand(
 	signal: AbortSignal | undefined,
 ): Promise<LocalShellResult> {
 	return new Promise((resolve, reject) => {
-		const invocation = localShellInvocation(command);
+		const probe = localShellInvocation(command);
+		const effectiveCommand = probe.kind === "cmd" ? normalizeCmdShellCommand(command, cwd) : command;
+		const invocation = probe.kind === "cmd" ? localShellInvocation(effectiveCommand) : probe;
 		const child = spawn(invocation.file, invocation.args, {
 			cwd,
-			env: { ...process.env, STORY_WORKSPACE: cwd, STORY_SKILLS_DIR: skillsRoot },
+			env: buildLocalShellEnv(cwd, invocation.kind),
 			windowsHide: true,
 		});
 		const startedAt = Date.now();
@@ -1404,7 +1470,8 @@ function latestAssistantMessage(messages: readonly unknown[]): AssistantMessage 
 }
 
 function aggregateUsage(messages: readonly unknown[]): StoryAgentUsage {
-	const usage = messages.filter(isAssistantMessage).reduce(
+	const assistants = messages.filter(isAssistantMessage);
+	const usage = assistants.reduce(
 		(total, message) => {
 			total.input += message.usage.input;
 			total.cached += message.usage.cacheRead;
@@ -1415,13 +1482,67 @@ function aggregateUsage(messages: readonly unknown[]): StoryAgentUsage {
 		},
 		{ input: 0, cached: 0, output: 0, reasoning: 0, all: 0 },
 	);
+	const latest = assistants.at(-1);
+	const contextTokens = latest
+		? Math.max(0, latest.usage.input + latest.usage.cacheRead + (latest.usage.cacheWrite ?? 0))
+		: 0;
 	return {
 		input_tokens: usage.input,
 		cached_input_tokens: usage.cached,
 		output_tokens: usage.output,
 		reasoning_output_tokens: usage.reasoning,
 		total_tokens: usage.all || usage.input + usage.cached + usage.output,
+		...(contextTokens > 0 ? { context_tokens: contextTokens } : {}),
 		estimated: false,
+	};
+}
+
+function recoverMarkdownChoiceQuestion(text: string): { question: StoryQuestion; intro: string } | null {
+	const parsed = parseAgentChoicePrompt(text);
+	if (!parsed) return null;
+	const hasMultipleQuestions = Array.isArray(parsed.questions) && parsed.questions.length >= 2;
+	const hasExplicitChoiceCue = /直接回我|回复.{0,12}(?:1A|A|组合)|选一个|请选择|你选哪个|障碍问题|确认一项|告诉我你更想要|任选|混搭|选哪个/.test(text);
+	if (!hasMultipleQuestions && !hasExplicitChoiceCue) return null;
+
+	const rawQuestions = hasMultipleQuestions
+		? (parsed.questions ?? [])
+		: [{
+				id: "choice_q_1",
+				header: "选择方向",
+				question: parsed.question,
+				isOther: true,
+				options: parsed.options,
+			}];
+	const questions = rawQuestions
+		.slice(0, 3)
+		.map((item, qIndex: number) => {
+			const qText = String(item?.question || "").trim();
+			const options = (Array.isArray(item?.options) ? item.options : [])
+				.slice(0, 6)
+				.map((option) => {
+					const label = String(option?.label || "").trim().slice(0, 100);
+					const value = String(option?.reply || label).trim().slice(0, 200);
+					const description = String(option?.description || "").trim().slice(0, 300);
+					return label ? { label, value, ...(description ? { description } : {}) } : null;
+				})
+				.filter((option): option is { label: string; value: string; description?: string } => option !== null);
+			if (!qText || options.length < 2) return null;
+			return {
+				id: String(item?.id || `choice_q_${qIndex + 1}`).slice(0, 80),
+				header: String(item?.header || `选择 ${qIndex + 1}`).slice(0, 80),
+				question: qText.slice(0, 1_000),
+				options,
+				isOther: true,
+			};
+		})
+		.filter((item): item is NonNullable<typeof item> => item !== null);
+	if (!questions.length) return null;
+	return {
+		question: {
+			requestId: `parsed-${crypto.randomUUID()}`,
+			questions,
+		},
+		intro: String(parsed.intro || "").trim(),
 	};
 }
 
@@ -1845,6 +1966,21 @@ async function runRuntime(request: RuntimeRequest): Promise<RuntimeResult> {
 			fallbackText
 		) {
 			submission.output = fallbackText;
+		}
+		if (
+			request.mode === "story" &&
+			!toolState.question &&
+			toolState.storyFiles.written().length === 0 &&
+			!submission.edit_proposal &&
+			submission.status !== "failed"
+		) {
+			const candidateText = String(submission.output || submission.message || fallbackText || "");
+			const recovered = recoverMarkdownChoiceQuestion(candidateText);
+			if (recovered) {
+				submission.status = "needs_input";
+				submission.question = recovered.question;
+				submission.output = recovered.intro || "请选择以下方向，确认后我继续推进：";
+			}
 		}
 		return {
 			submission,

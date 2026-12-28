@@ -15,14 +15,21 @@ function positiveInteger(value) {
   return Number.isFinite(number) && number >= 0 ? Math.floor(number) : 0
 }
 
+function isTrivialPunctuationNoise(value) {
+  const trimmed = String(value || '').trim()
+  return !trimmed || (trimmed.length <= 6 && /^[.。,，、;；:：!！?？…·\-—–_`'"~～]+$/.test(trimmed))
+}
+
 function normalizedUsage(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const contextTokens = positiveInteger(value.context_tokens)
   const usage = {
     input_tokens: positiveInteger(value.input_tokens),
     cached_input_tokens: positiveInteger(value.cached_input_tokens),
     output_tokens: positiveInteger(value.output_tokens),
     reasoning_output_tokens: positiveInteger(value.reasoning_output_tokens),
     total_tokens: positiveInteger(value.total_tokens),
+    ...(contextTokens > 0 ? { context_tokens: contextTokens } : {}),
     estimated: value.estimated === true,
   }
   if (!usage.total_tokens) usage.total_tokens = usage.input_tokens + usage.output_tokens
@@ -43,12 +50,14 @@ export function accumulateTaskUsage(task, response, timestamp = new Date().toISO
     return task.usage || null
   }
   const previous = normalizedUsage(task.usage) || normalizedUsage({})
+  const latestContextTokens = positiveInteger(attemptUsage.context_tokens) || positiveInteger(previous.context_tokens)
   const usage = {
     input_tokens: previous.input_tokens + attemptUsage.input_tokens,
     cached_input_tokens: previous.cached_input_tokens + attemptUsage.cached_input_tokens,
     output_tokens: previous.output_tokens + attemptUsage.output_tokens,
     reasoning_output_tokens: previous.reasoning_output_tokens + attemptUsage.reasoning_output_tokens,
     total_tokens: previous.total_tokens + attemptUsage.total_tokens,
+    ...(latestContextTokens > 0 ? { context_tokens: latestContextTokens } : {}),
     estimated: previous.estimated || attemptUsage.estimated,
   }
   task.usage = usage
@@ -562,7 +571,7 @@ export function agentTurnItems(turn, task) {
     }
     if (event.type === 'output') {
       const outputText = typeof event.meta?.text === 'string' ? event.meta.text : ''
-      if (outputText.trim()) {
+      if (!isTrivialPunctuationNoise(outputText)) {
         items.push({
           id: event.id,
           type: task?.input?.payload?.collaboration_mode === 'plan' ? 'plan' : 'agentMessage',

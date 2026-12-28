@@ -106,6 +106,7 @@ function tuiAssistantMessage(run, items, { includeFallback = false, terminal = f
     }
     if (item.type === 'agentMessage' || item.type === 'plan') {
       const rawText = agentItemText(item)
+      if (!rawText || (rawText.length <= 6 && /^[.。,，、;；:：!！?？…·\-—–_`'"~～]+$/.test(rawText))) continue
       const text = /^AI Skill 执行完成[.。]?$/.test(rawText) ? '本轮处理已完成。' : rawText
       if (text) content.push({ type: 'text', text })
     }

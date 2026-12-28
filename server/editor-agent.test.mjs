@@ -687,3 +687,38 @@ test('editor agent does not render model reasoning as a fake lifecycle event', (
     }],
   }), [])
 })
+
+test('editor agent parses multi-question numbered markdown choices with bold space-separated options', () => {
+  const parsed = parseAgentChoicePrompt(`你定的方向我已经记下来了：道科合一 + 自立门派。
+
+接下来补两个最影响开局的选择。直接回我类似“1A、2A”的组合就行：
+
+**1. 无名无姓的开局：第一章从哪儿爬起来？**
+- **A 矿场黑户，反杀后占矿立派（推荐）**
+  穿成无籍矿奴，主角手搓电磁装置反杀管事。
+  *优点：首章冲突和反杀最快。*
+- **B 乱葬岗爬出，拿残尸推功法收徒**
+  系统扫描残尸经脉逆向补全残卷功法。
+
+**2. 金手指如何具象化？**
+- **A 随身微观实验室**
+  能直接解析灵气分子并打印符文电路。
+- **B 词条逆向扫描仪**
+  看一眼残缺功法就能标红错漏并自动推演。
+
+回我 1A、2B 即可开始写大纲。`)
+
+  assert.ok(parsed)
+  assert.equal(parsed.questions.length, 2)
+  assert.equal(parsed.questions[0].header, '无名无姓的开局')
+  assert.equal(parsed.questions[0].question, '无名无姓的开局：第一章从哪儿爬起来？')
+  assert.deepEqual(parsed.questions[0].options.map(({ key, label }) => ({ key, label })), [
+    { key: 'A', label: '矿场黑户，反杀后占矿立派（推荐）' },
+    { key: 'B', label: '乱葬岗爬出，拿残尸推功法收徒' },
+  ])
+  assert.match(parsed.questions[0].options[0].description, /穿成无籍矿奴/)
+  assert.equal(parsed.questions[1].question, '金手指如何具象化？')
+  assert.equal(parsed.questions[1].options.length, 2)
+  assert.match(parsed.intro, /道科合一/)
+  assert.match(parsed.hint, /开始写大纲/)
+})
