@@ -51,6 +51,32 @@ test("Web reasoning controls follow the TUI model capability ladder", () => {
 	expect(nonReasoning.reasoning).toBe(false);
 	expect(nonReasoning.supportedEfforts).toEqual([]);
 	expect(nonReasoning.effectiveEffort).toBeUndefined();
+
+	const customUnlistedMax = storyAgentModelCapabilities({
+		provider: "openai",
+		model: "my-unlisted-thinking-model",
+		reasoning_effort: "max",
+	});
+	expect(customUnlistedMax.reasoning).toBe(true);
+	expect(customUnlistedMax.effectiveEffort).toBe("max");
+
+	const customProxyOverride = storyAgentModelCapabilities({
+		provider: "openai",
+		api_base_url: "https://proxy.example.com/v1",
+		model: "gpt-4o-mini",
+		reasoning_effort: "medium",
+	});
+	expect(customProxyOverride.reasoning).toBe(true);
+	expect(customProxyOverride.effectiveEffort).toBe("medium");
+
+	const customAnthropicProxy = storyAgentModelCapabilities({
+		provider: "anthropic",
+		api_base_url: "https://claude-proxy.example.com/v1",
+		model: "claude-custom-thinking",
+		reasoning_effort: "max",
+	});
+	expect(customAnthropicProxy.reasoning).toBe(true);
+	expect(customAnthropicProxy.effectiveEffort).toBe("max");
 });
 
 function deepSeekSseResponse(text: string): Response {

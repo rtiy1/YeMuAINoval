@@ -59,15 +59,21 @@ export const LOCAL_AGENT_COMMANDS = new Set([
 ])
 
 export const AGENT_REASONING_OPTIONS = [
-  { value: '', label: 'Auto', description: '按模型能力使用默认档位', badge: '推荐' },
-  { value: 'off', label: 'Off', description: '关闭可选思考；强制推理模型会使用最低档' },
-  { value: 'minimal', label: 'Minimal', description: '几乎不推理，优先获得最快响应' },
-  { value: 'low', label: 'Low', description: '适合改写、摘要等轻量任务' },
-  { value: 'medium', label: 'Medium', description: '平衡响应速度与创作质量' },
-  { value: 'high', label: 'High', description: '适合结构、人物与复杂修改' },
-  { value: 'xhigh', label: 'XHigh', description: '更深入地推演长篇上下文' },
-  { value: 'max', label: 'Max', description: '使用模型支持的最高推理强度', badge: '最深' },
+  { value: '', label: 'Auto', shortLabel: '自动', description: '跟随模型默认思考策略', badge: '默认' },
+  { value: 'off', label: 'Off', shortLabel: '关闭', description: '关闭可选思考；强制推理模型会使用最低档' },
+  { value: 'low', label: 'Low', shortLabel: '低', description: '轻量思考，适合改写、摘要与快速润色' },
+  { value: 'medium', label: 'Medium', shortLabel: '中', description: '均衡速度与质量，适合日常章节续写', badge: '推荐' },
+  { value: 'high', label: 'High', shortLabel: '高', description: '深度推演，适合结构规划、人物与复杂修改' },
+  { value: 'max', label: 'Max', shortLabel: '最高', description: '最高思考强度，充分展开长篇推演', badge: '最深' },
 ]
+
+export function normalizeReasoningEffort(value) {
+  const normalized = typeof value === 'string' ? value.trim().toLowerCase() : ''
+  if (normalized === 'minimal') return 'low'
+  if (normalized === 'xhigh') return 'high'
+  if (['', 'off', 'low', 'medium', 'high', 'max'].includes(normalized)) return normalized
+  return ''
+}
 
 export const SKILL_META = {
   story: { label: '智能创作路由', command: '我想写小说' },
@@ -117,7 +123,7 @@ export const TUI_THINKING_BUDGETS = Object.freeze({
   max: 32768,
 })
 
-export const THINKING_BUDGET_LEVELS = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max']
+export const THINKING_BUDGET_LEVELS = ['low', 'medium', 'high', 'max']
 
 export const DEFAULT_CONTEXT_WINDOW = 200_000
 export const DEFAULT_COMPACTION_RESERVE_TOKENS = 32_768
@@ -263,14 +269,13 @@ export function resolveWebCompactionThreshold(contextWindow, compaction) {
   return windowThreshold
 }
 
-export function reasoningOptionsForCapabilities(capabilities) {
-  if (!Array.isArray(capabilities?.supportedEfforts)) return AGENT_REASONING_OPTIONS
-  const supported = new Set(['', 'off', ...capabilities.supportedEfforts])
-  return AGENT_REASONING_OPTIONS.filter((option) => supported.has(option.value))
+export function reasoningOptionsForCapabilities() {
+  return AGENT_REASONING_OPTIONS
 }
 
 export function reasoningOptionLabel(value) {
-  return AGENT_REASONING_OPTIONS.find((option) => option.value === value)?.label || 'Auto'
+  const normalized = normalizeReasoningEffort(value)
+  return AGENT_REASONING_OPTIONS.find((option) => option.value === normalized)?.label || 'Auto'
 }
 
 export function formatNumber(value) {
@@ -497,7 +502,7 @@ export function freshModelProfile(index, source = null) {
     apiKeyMask: null,
     clearApiKey: false,
     model: source?.model || '',
-    reasoningEffort: source?.reasoningEffort || '',
+    reasoningEffort: normalizeReasoningEffort(source?.reasoningEffort),
     thinkingBudgets: { ...TUI_THINKING_BUDGETS, ...(source?.thinkingBudgets || {}) },
     temperature: source?.temperature ?? 0.7,
     contextWindow: source?.contextWindow ?? '',
@@ -524,6 +529,7 @@ export function settingsFormValue(settings = {}) {
     ...profile,
     apiKey: '',
     clearApiKey: false,
+    reasoningEffort: normalizeReasoningEffort(profile.reasoningEffort),
     thinkingBudgets: { ...TUI_THINKING_BUDGETS, ...(profile.thinkingBudgets || {}) },
     temperature: profile.temperature ?? 0.7,
     contextWindow: profile.contextWindow ?? '',

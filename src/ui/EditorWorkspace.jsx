@@ -85,6 +85,7 @@ import {
   compactTokenCount,
   estimateStoryContextTokens,
   formatNumber,
+  normalizeReasoningEffort,
   reasoningOptionLabel,
   reasoningOptionsForCapabilities,
   resolveWebCompactionThreshold,
@@ -327,7 +328,7 @@ export function EditorWorkspace({
       const hasKey = Boolean(settings?.apiKeyMask || activeProfile?.apiKeyMask)
       setAgentHasApiKey(hasKey)
       setAgentModel(settings?.model || '')
-      setAgentReasoningEffort(settings?.reasoningEffort || '')
+      setAgentReasoningEffort(normalizeReasoningEffort(settings?.reasoningEffort))
       setAgentModelCapabilities(settings?.modelCapabilities || null)
       setAgentContextWindow(Math.max(100, Number(settings?.contextWindow) || DEFAULT_CONTEXT_WINDOW))
       setAgentCompaction({ ...TUI_COMPACTION_DEFAULTS, ...(settings?.compaction || {}) })
@@ -1979,7 +1980,7 @@ export function EditorWorkspace({
     { value: '', label: '默认模型', description: '使用连接设置中的默认模型', badge: '默认' },
     ...availableAgentModels.map((model) => ({ value: model, label: model, description: '通过当前 API 连接提供' })),
   ]
-  const availableAgentReasoningOptions = reasoningOptionsForCapabilities(agentModelCapabilities)
+  const availableAgentReasoningOptions = reasoningOptionsForCapabilities()
   const agentSessionUsage = assistantMessages.filter((m) => m.role === 'agent').reduce((total, run) => {
     const usage = agentRunTokenUsage(run)
     total.inputTokens += usage.inputTokens; total.outputTokens += usage.outputTokens

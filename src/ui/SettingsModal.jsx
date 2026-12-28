@@ -46,6 +46,8 @@ import {
   detectCompactionPresetId,
   formatChineseCharEstimate,
   freshModelProfile,
+  normalizeReasoningEffort,
+  reasoningOptionLabel,
   reasoningOptionsForCapabilities,
   resolveWebCompactionThreshold,
   settingsFormValue,
@@ -64,99 +66,6 @@ function AppleSwitch({ checked, onChange, label, id }) {
     >
       <span className="apple-switch-thumb" aria-hidden="true" />
     </button>
-  )
-}
-
-function ReasoningEffortSelect({
-  value,
-  options,
-  open,
-  onOpenChange,
-  onChange,
-  containerRef,
-}) {
-  const activeOption = options.find((option) => option.value === value) || options[0]
-  const activeIndex = Math.max(0, options.findIndex((option) => option.value === activeOption?.value))
-
-  function handleTriggerKeyDown(event) {
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault()
-      if (!open) {
-        onOpenChange(true)
-        return
-      }
-      const delta = event.key === 'ArrowDown' ? 1 : -1
-      const next = options[(activeIndex + delta + options.length) % options.length]
-      if (next) onChange(next.value)
-    } else if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault()
-      onOpenChange(!open)
-    } else if (event.key === 'Home' && open) {
-      event.preventDefault()
-      if (options[0]) onChange(options[0].value)
-    } else if (event.key === 'End' && open) {
-      event.preventDefault()
-      if (options.at(-1)) onChange(options.at(-1).value)
-    }
-  }
-
-  return (
-    <div className="apple-select-wrap" ref={containerRef}>
-      <button
-        type="button"
-        className={`apple-select-trigger ${open ? 'open' : ''}`}
-        role="combobox"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-label="思考强度"
-        onClick={() => onOpenChange(!open)}
-        onKeyDown={handleTriggerKeyDown}
-      >
-        <span className="apple-select-icon" aria-hidden="true">
-          <BrainCircuit size={16} />
-        </span>
-        <span className="apple-select-value">
-          <span className="apple-select-title-row">
-            <strong>{activeOption?.label || 'Auto'}</strong>
-            {activeOption?.value === '' && <span className="apple-select-inline-sub">模型默认</span>}
-            {activeOption?.badge && <span className="apple-select-badge">{activeOption.badge}</span>}
-          </span>
-          <small>{activeOption?.description || ''}</small>
-        </span>
-        <ChevronDown size={15} className="apple-select-chevron" aria-hidden="true" />
-      </button>
-
-      {open && (
-        <div className="apple-select-popover" role="listbox" aria-label="选择思考强度">
-          {options.map((option) => {
-            const selected = option.value === activeOption?.value
-            return (
-              <button
-                type="button"
-                role="option"
-                key={option.value || 'auto'}
-                aria-selected={selected}
-                className={`apple-select-option ${selected ? 'selected' : ''}`}
-                onClick={() => {
-                  onChange(option.value)
-                  onOpenChange(false)
-                }}
-              >
-                <span className="apple-select-option-copy">
-                  <span className="apple-select-title-row">
-                    <strong>{option.label}</strong>
-                    {option.value === '' && <span className="apple-select-inline-sub">模型默认</span>}
-                    {option.badge && <span className="apple-select-badge">{option.badge}</span>}
-                  </span>
-                  <small>{option.description}</small>
-                </span>
-                {selected && <Check size={15} className="apple-select-check" aria-hidden="true" />}
-              </button>
-            )
-          })}
-        </div>
-      )}
-    </div>
   )
 }
 
@@ -459,7 +368,6 @@ export function SettingsModal({
   const [saving, setSaving] = useState(false)
   const [modelList, setModelList] = useState([])
   const [modelPickerOpen, setModelPickerOpen] = useState(false)
-  const [reasoningPickerOpen, setReasoningPickerOpen] = useState(false)
   const [showApiKey, setShowApiKey] = useState(false)
   const [modelCapabilities, setModelCapabilities] = useState(null)
   const [modelCapabilitiesById, setModelCapabilitiesById] = useState({})
@@ -470,7 +378,6 @@ export function SettingsModal({
   const [loadVersion, setLoadVersion] = useState(0)
   const [form, setForm] = useState(() => settingsFormValue())
   const modelPickerRef = useRef(null)
-  const reasoningPickerRef = useRef(null)
 
   useEffect(() => {
     let mounted = true
@@ -492,10 +399,7 @@ export function SettingsModal({
   useEffect(() => {
     function handleKeyDown(event) {
       if (event.key !== 'Escape') return
-      if (reasoningPickerOpen) {
-        event.stopPropagation()
-        setReasoningPickerOpen(false)
-      } else if (modelPickerOpen) {
+      if (modelPickerOpen) {
         event.stopPropagation()
         setModelPickerOpen(false)
       } else {
@@ -504,7 +408,7 @@ export function SettingsModal({
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [modelPickerOpen, reasoningPickerOpen, onClose])
+  }, [modelPickerOpen, onClose])
 
   useEffect(() => {
     if (!modelPickerOpen) return undefined
@@ -514,15 +418,6 @@ export function SettingsModal({
     document.addEventListener('mousedown', handleOutside)
     return () => document.removeEventListener('mousedown', handleOutside)
   }, [modelPickerOpen])
-
-  useEffect(() => {
-    if (!reasoningPickerOpen) return undefined
-    function handleOutside(event) {
-      if (!reasoningPickerRef.current?.contains(event.target)) setReasoningPickerOpen(false)
-    }
-    document.addEventListener('mousedown', handleOutside)
-    return () => document.removeEventListener('mousedown', handleOutside)
-  }, [reasoningPickerOpen])
 
   const selectedProfile = form.modelProfiles.find((profile) => profile.id === form.activeModelProfileId) || form.modelProfiles[0]
   const currentSectionMeta = SETTINGS_SECTIONS.find((section) => section.id === activeSection) || SETTINGS_SECTIONS[0]
@@ -619,14 +514,7 @@ export function SettingsModal({
     setForm((current) => {
       const profiles = current.modelProfiles.map((profile) => {
         if (profile.id !== current.activeModelProfileId) return profile
-        if (field !== 'model') return { ...profile, [field]: value }
-        const capabilities = modelCapabilitiesById[value]
-        const supported = new Set(capabilities?.supportedEfforts || [])
-        const configured = profile.reasoningEffort
-        const reasoningEffort = configured && configured !== 'off' && capabilities && !supported.has(configured)
-          ? capabilities.effectiveEffort || ''
-          : configured
-        return { ...profile, model: value, reasoningEffort }
+        return { ...profile, [field]: value }
       })
       return { ...current, modelProfiles: profiles }
     })
@@ -752,8 +640,23 @@ export function SettingsModal({
     : selectedProfile.model && modelCapabilities?.contextWindow
       ? '目录识别'
       : '默认兜底'
-  const availableReasoningOptions = reasoningOptionsForCapabilities(modelCapabilities)
-  const explicitReasoning = selectedProfile.reasoningEffort && selectedProfile.reasoningEffort !== 'off'
+  const availableReasoningOptions = reasoningOptionsForCapabilities()
+  const activeReasoningValue = normalizeReasoningEffort(selectedProfile.reasoningEffort)
+  const activeReasoningOption = availableReasoningOptions.find((option) => option.value === activeReasoningValue) || availableReasoningOptions[0]
+  const explicitReasoning = activeReasoningValue !== '' && activeReasoningValue !== 'off'
+  const isCustomReasoningEndpoint = Boolean(selectedProfile.apiBaseUrl?.trim())
+    && !/^https:\/\/api\.(openai|anthropic|deepseek)\.com(?:\/|$)/i.test(selectedProfile.apiBaseUrl.trim())
+  const reasoningPassthroughNote = activeReasoningValue === ''
+    ? '跟随模型默认策略'
+    : activeReasoningValue === 'off'
+      ? '关闭可选思考'
+      : isCustomReasoningEndpoint || !selectedProfile.model?.trim()
+        ? `直接透传 ${activeReasoningOption.label}`
+        : modelCapabilities?.reasoning === false
+          ? '官方非推理模型会自动忽略'
+          : modelCapabilities?.effectiveEffort && modelCapabilities.effectiveEffort !== activeReasoningValue
+            ? `官方接口映射为 ${reasoningOptionLabel(modelCapabilities.effectiveEffort)}`
+            : `透传 ${activeReasoningOption.label}`
   const currentTemp = Number(selectedProfile.temperature ?? 0.7)
   const tempRangePct = Math.min(100, Math.max(0, (currentTemp / 2) * 100))
   const tempDescriptor = currentTemp <= 0.4 ? '严谨稳定' : currentTemp <= 0.85 ? '均衡自然' : currentTemp <= 1.25 ? '生动创意' : '高度发散'
@@ -1028,19 +931,41 @@ export function SettingsModal({
                           <div className="settings-field">
                             <div className="settings-field-label-row">
                               <span>思考强度</span>
-                              <span className="settings-field-meta">
-                                {modelCapabilities?.reasoning === false ? '当前模型不支持' : modelCapabilities?.reasoning === true ? '模型支持可控思考' : '随模型能力自动适配'}
+                              <span className={`settings-reasoning-status ${explicitReasoning ? 'active' : ''}`}>
+                                {reasoningPassthroughNote}
                               </span>
                             </div>
-                            <ReasoningEffortSelect
-                              value={selectedProfile.reasoningEffort}
-                              options={availableReasoningOptions}
-                              open={reasoningPickerOpen}
-                              onOpenChange={setReasoningPickerOpen}
-                              onChange={(nextValue) => updateField('reasoningEffort', nextValue)}
-                              containerRef={reasoningPickerRef}
-                            />
-                            <small>{modelCapabilities?.reasoning === false ? '当前模型不支持可控思考，保持 Auto 或 Off 即可。' : '仅展示当前模型支持的思考档位；档位越高，深度推演耗时越长。'}</small>
+                            <div className="reasoning-tier-pills" role="radiogroup" aria-label="思考强度固定档位">
+                              {availableReasoningOptions.map((option) => {
+                                const selected = option.value === activeReasoningValue
+                                return (
+                                  <button
+                                    type="button"
+                                    role="radio"
+                                    key={option.value || 'auto'}
+                                    aria-checked={selected}
+                                    className={selected ? 'active' : ''}
+                                    onClick={() => updateField('reasoningEffort', option.value)}
+                                  >
+                                    <strong>{option.label}</strong>
+                                    <small>{option.shortLabel}</small>
+                                  </button>
+                                )
+                              })}
+                            </div>
+                            <div className="reasoning-tier-summary">
+                              <span className="reasoning-tier-summary-icon" aria-hidden="true">
+                                <BrainCircuit size={15} />
+                              </span>
+                              <div className="reasoning-tier-summary-copy">
+                                <div className="reasoning-tier-summary-title">
+                                  <strong>{activeReasoningOption.label} · {activeReasoningOption.shortLabel}</strong>
+                                  {activeReasoningOption.badge && <span className="apple-select-badge">{activeReasoningOption.badge}</span>}
+                                </div>
+                                <small>{activeReasoningOption.description}</small>
+                              </div>
+                            </div>
+                            <small>固定 6 档全模型常驻；自定义代理或未收录模型将直接透传所选档位，不再受内置目录限制。</small>
                           </div>
 
                           <div className="settings-field settings-temp-field">
@@ -1059,7 +984,6 @@ export function SettingsModal({
                                     type="button"
                                     key={preset.value}
                                     className={`settings-temp-preset ${isCurrent ? 'active' : ''}`}
-                                    disabled={explicitReasoning}
                                     onClick={() => updateField('temperature', preset.value)}
                                   >
                                     <strong>{preset.label}</strong>
@@ -1077,7 +1001,6 @@ export function SettingsModal({
                               onChange={(e) => updateField('temperature', Number(e.target.value))}
                               className="apple-range-slider"
                               style={{ '--range-pct': `${tempRangePct}%` }}
-                              disabled={explicitReasoning}
                               aria-label="采样温度滑块"
                             />
                             <div className="settings-range-labels">
@@ -1085,7 +1008,7 @@ export function SettingsModal({
                               <span>1.0 生动自然</span>
                               <span>2.0 发散创意</span>
                             </div>
-                            <small>{explicitReasoning ? '已启用显式思考强度，推理模型会自动忽略采样温度。' : '写小说推荐 0.7 – 1.0，审稿或大纲整理推荐 0.3 – 0.6。'}</small>
+                            <small>{explicitReasoning ? '已启用思考强度；部分官方推理模型会自动忽略采样温度，自定义代理可按需调节。' : '写小说推荐 0.7 – 1.0，审稿或大纲整理推荐 0.3 – 0.6。'}</small>
                           </div>
                         </div>
                       </section>
@@ -1240,7 +1163,7 @@ export function SettingsModal({
                         <div className="settings-capability-strip">
                           <span><small>生效上下文窗口</small><strong>{compactTokenCount(effectiveContextWindow)}</strong></span>
                           <span><small>最大输出上限</small><strong>{compactTokenCount(modelCapabilities?.maxTokens || 32768)}</strong></span>
-                          <span><small>可控思考能力</small><strong>{modelCapabilities?.reasoning === false ? '不支持' : modelCapabilities?.reasoning === true ? '支持' : '自动识别'}</strong></span>
+                          <span><small>思考参数透传</small><strong>{isCustomReasoningEndpoint || !selectedProfile.model?.trim() ? '自由透传' : modelCapabilities?.reasoning === true ? '原生支持' : '按需透传'}</strong></span>
                         </div>
                         <details className="settings-advanced">
                           <summary>

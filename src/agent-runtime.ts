@@ -554,6 +554,14 @@ function positiveInteger(value: number | undefined, fallback: number, maximum: n
 	return Number.isFinite(value) && Number(value) > 0 ? Math.min(Math.floor(Number(value)), maximum) : fallback;
 }
 
+function isCustomApiEndpoint(configuredProvider: "openai" | "anthropic", configuredBaseUrl: string | undefined, resolvedBaseUrl: string): boolean {
+	if (!configuredBaseUrl?.trim()) return false;
+	if (configuredProvider === "anthropic") {
+		return !/^https:\/\/api\.anthropic\.com(?:\/|$)/i.test(resolvedBaseUrl);
+	}
+	return openAICompatibleProvider(resolvedBaseUrl) === "openai-compatible";
+}
+
 function configuredModel(config: YemuModelConfig | null | undefined): Model {
 	const configuredProvider = config?.provider === "anthropic" ? "anthropic" : "openai";
 	const id =
@@ -573,14 +581,25 @@ function configuredModel(config: YemuModelConfig | null | undefined): Model {
 	const referenceMaxTokens = Number(reference?.maxTokens) > 0
 		? Math.min(Number(reference?.maxTokens), 128_000)
 		: DEFAULT_MAX_TOKENS;
+	const explicitEffort = Boolean(config?.reasoning_effort && config.reasoning_effort !== "off");
+	const customEndpoint = isCustomApiEndpoint(configuredProvider, config?.api_base_url, baseUrl);
+	const allowUnrestrictedReasoning = explicitEffort && (!reference || customEndpoint);
+	const inheritedThinking = inheritReferenceThinking(undefined, reference, provider);
+	const thinking = allowUnrestrictedReasoning
+		? {
+				...(inheritedThinking ?? {}),
+				mode: inheritedThinking?.mode ?? (api === "anthropic-messages" ? "budget" : "effort"),
+				efforts: [...THINKING_EFFORTS],
+			}
+		: inheritedThinking;
 	return buildModel({
 		id,
 		name: reference?.name ?? id,
 		api,
 		provider,
 		baseUrl,
-		reasoning: reference?.reasoning ?? config?.reasoning_effort !== undefined,
-		thinking: inheritReferenceThinking(undefined, reference, provider),
+		reasoning: allowUnrestrictedReasoning ? true : (reference?.reasoning ?? false),
+		thinking,
 		input: reference?.input ?? ["text"],
 		supportsTools: reference?.supportsTools ?? true,
 		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },

@@ -745,9 +745,6 @@ function publicSettings(settings) {
       contextWindow: resolved.contextWindow ?? DEFAULT_CONTEXT_WINDOW,
     }
   const configuredEffort = resolved.reasoningEffort || ''
-  const effectiveReasoningEffort = configuredEffort && configuredEffort !== 'off'
-    ? modelCapabilities.effectiveEffort || ''
-    : configuredEffort
   return {
     activeModelProfileId: resolved.id,
     modelProfiles: profiles.map(publicModelProfile),
@@ -756,7 +753,7 @@ function publicSettings(settings) {
     apiBaseUrl: resolved.apiBaseUrl || '',
     apiKeyMask: maskKey(decryptSecret(resolved.apiKeyEnc)),
     model: resolved.model || '',
-    reasoningEffort: effectiveReasoningEffort,
+    reasoningEffort: configuredEffort,
     thinkingBudgets: resolved.thinkingBudgets ?? null,
     temperature: resolved.temperature ?? null,
     contextWindow: resolved.contextWindow ?? modelCapabilities.contextWindow ?? DEFAULT_CONTEXT_WINDOW,

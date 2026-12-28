@@ -484,7 +484,7 @@ export function AgentInspector({
                   {agentPickerOpen === 'reasoning' && (
                     <AgentComposerMenu
                       title="思考强度"
-                      description="强度越高，通常耗时和 token 越多"
+                      description="固定 6 档 · 自定义代理与未收录模型同样透传"
                       options={availableAgentReasoningOptions}
                       value={agentReasoningEffort}
                       loading={false}
