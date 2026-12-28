@@ -1,6 +1,6 @@
 [package]
 name = "yemu-novel-desktop"
-version = "0.1.0"
+version = "0.1.1"
 description = "叙事工坊 · YeMu AI Novel 桌面端"
 authors = ["YeMu"]
 edition = "2021"

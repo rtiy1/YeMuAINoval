@@ -4,7 +4,7 @@
 
 # 叙事工坊 · YeMu AI Novel 🌙
 
-![Version](https://img.shields.io/badge/version-0.1.0-blue.svg)
+![Version](https://img.shields.io/badge/version-0.1.1-blue.svg)
 ![Bun](https://img.shields.io/badge/Bun-1.3.14+-f9f1e1.svg)
 ![Tauri](https://img.shields.io/badge/Tauri-v2-24C8DB.svg)
 ![React](https://img.shields.io/badge/React-19-61dafb.svg)
