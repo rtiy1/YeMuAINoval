@@ -30,9 +30,9 @@ jobs:
             INCLUDE_MACOS=false
           fi
           if [ "$INCLUDE_MACOS" = "true" ]; then
-            echo 'matrix={"include":[{"os":"windows-latest","target":"x86_64-pc-windows-msvc","artifact":"yemu-novel-windows-x64","bundles":"nsis","dmg_arch":""},{"os":"macos-15","target":"x86_64-apple-darwin","artifact":"yemu-novel-macos-x64","bundles":"app","dmg_arch":"x64"},{"os":"macos-15","target":"aarch64-apple-darwin","artifact":"yemu-novel-macos-arm64","bundles":"app","dmg_arch":"aarch64"}]}' >> "$GITHUB_OUTPUT"
+            echo 'matrix={"include":[{"os":"windows-latest","targets":"x86_64-pc-windows-msvc","rust_targets":"x86_64-pc-windows-msvc","artifact":"yemu-novel-windows-x64","bundles":"nsis"},{"os":"macos-15","targets":"aarch64-apple-darwin x86_64-apple-darwin","rust_targets":"aarch64-apple-darwin,x86_64-apple-darwin","artifact":"yemu-novel-macos","bundles":"app"}]}' >> "$GITHUB_OUTPUT"
           else
-            echo 'matrix={"include":[{"os":"windows-latest","target":"x86_64-pc-windows-msvc","artifact":"yemu-novel-windows-x64","bundles":"nsis","dmg_arch":""}]}' >> "$GITHUB_OUTPUT"
+            echo 'matrix={"include":[{"os":"windows-latest","targets":"x86_64-pc-windows-msvc","rust_targets":"x86_64-pc-windows-msvc","artifact":"yemu-novel-windows-x64","bundles":"nsis"}]}' >> "$GITHUB_OUTPUT"
           fi
 
   build-desktop:
@@ -54,13 +54,13 @@ jobs:
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: ${{ matrix.rust_targets }}
 
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
-          key: ${{ matrix.target }}
+          key: ${{ matrix.artifact }}
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -87,67 +87,80 @@ jobs:
           fi
 
       - name: Fetch Bun sidecar runtime
-        run: bun scripts/fetch-bun-runtime.mjs ${{ matrix.target }}
+        run: bun scripts/fetch-bun-runtime.mjs ${{ matrix.targets }}
 
       # beforeBuildCommand 会再跑一次 build + prepare-runtime；这一步主要是
       # 让 Rust 侧拿到正确的资源与 sidecar。
-      # macOS CI 下只由 Tauri 生成 .app，再由下一步用 hdiutil 直接封装 .dmg，
-      # 彻底避开 bundle_dmg.sh 依赖 Finder/AppleScript 导致的无头 CI 超时失败。
+      # macOS 在单台 macos-15 上顺序产出 ARM64 + x64 两份 .app，再用 hdiutil 直接封装 .dmg：
+      # 1) 只占 1 个 macOS runner 名额，避免并发抢机器导致排队 15 分钟超时；
+      # 2) 彻底避开 bundle_dmg.sh 依赖 Finder/AppleScript 的无头 CI 卡死问题。
       - name: Build desktop app
         shell: bash
         run: |
+          set -euo pipefail
           if [ "${{ runner.os }}" = "macOS" ]; then
-            bun run tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+            for TARGET in ${{ matrix.targets }}; do
+              echo "::group::Tauri build (${TARGET})"
+              bun run tauri build --target "$TARGET" --bundles ${{ matrix.bundles }}
+              echo "::endgroup::"
+            done
           else
             bun run tauri build --bundles ${{ matrix.bundles }}
           fi
 
-      - name: Create macOS DMG
+      - name: Create macOS DMGs
         if: runner.os == 'macOS'
         shell: bash
         run: |
           set -euo pipefail
           VERSION=$(bun -e "console.log(JSON.parse(await Bun.file('src-tauri/tauri.conf.json').text()).version)")
-          TARGET="${{ matrix.target }}"
-          DMG_ARCH="${{ matrix.dmg_arch }}"
-          APP_DIR="src-tauri/target/${TARGET}/release/bundle/macos"
-          DMG_DIR="src-tauri/target/${TARGET}/release/bundle/dmg"
-          APP_PATH="${APP_DIR}/YeMu AI Novel.app"
-          DMG_PATH="${DMG_DIR}/YeMu AI Novel_${VERSION}_${DMG_ARCH}.dmg"
-
-          if [ ! -d "$APP_PATH" ]; then
-            echo "::error::未找到 .app 产物：$APP_PATH"
-            exit 1
-          fi
-
-          APP_BIN="${APP_PATH}/Contents/MacOS/yemu-novel-desktop"
-          SIDE_BIN="${APP_PATH}/Contents/MacOS/bun"
-          EXPECTED_ARCH=$([ "$DMG_ARCH" = "x64" ] && echo "x86_64" || echo "arm64")
-          lipo -info "$APP_BIN"
-          lipo -info "$SIDE_BIN"
-          lipo -info "$APP_BIN" | grep -q "$EXPECTED_ARCH"
-          lipo -info "$SIDE_BIN" | grep -q "$EXPECTED_ARCH"
-
-          STAGE=$(mktemp -d)
-          trap 'rm -rf "$STAGE"' EXIT
-          ditto "$APP_PATH" "$STAGE/YeMu AI Novel.app"
-          ln -s /Applications "$STAGE/Applications"
-          mkdir -p "$DMG_DIR"
-
-          for attempt in 1 2 3; do
-            rm -f "$DMG_PATH"
-            if hdiutil create -volname "YeMu AI Novel" -srcfolder "$STAGE" -ov -format UDZO "$DMG_PATH"; then
-              break
+          for TARGET in ${{ matrix.targets }}; do
+            if [ "$TARGET" = "x86_64-apple-darwin" ]; then
+              DMG_ARCH="x64"
+              EXPECTED_ARCH="x86_64"
+            else
+              DMG_ARCH="aarch64"
+              EXPECTED_ARCH="arm64"
             fi
-            if [ "$attempt" -eq 3 ]; then
-              echo "::error::hdiutil create 连续失败 3 次"
+            APP_DIR="src-tauri/target/${TARGET}/release/bundle/macos"
+            DMG_DIR="src-tauri/target/${TARGET}/release/bundle/dmg"
+            APP_PATH="${APP_DIR}/YeMu AI Novel.app"
+            DMG_PATH="${DMG_DIR}/YeMu AI Novel_${VERSION}_${DMG_ARCH}.dmg"
+
+            if [ ! -d "$APP_PATH" ]; then
+              echo "::error::未找到 .app 产物：$APP_PATH"
               exit 1
             fi
-            echo "hdiutil create 第 ${attempt} 次失败，5 秒后重试…"
-            sleep 5
-          done
 
-          ls -lh "$DMG_PATH"
+            APP_BIN="${APP_PATH}/Contents/MacOS/yemu-novel-desktop"
+            SIDE_BIN="${APP_PATH}/Contents/MacOS/bun"
+            lipo -info "$APP_BIN"
+            lipo -info "$SIDE_BIN"
+            lipo -info "$APP_BIN" | grep -q "$EXPECTED_ARCH"
+            lipo -info "$SIDE_BIN" | grep -q "$EXPECTED_ARCH"
+
+            STAGE=$(mktemp -d)
+            ditto "$APP_PATH" "$STAGE/YeMu AI Novel.app"
+            ln -s /Applications "$STAGE/Applications"
+            mkdir -p "$DMG_DIR"
+
+            for attempt in 1 2 3; do
+              rm -f "$DMG_PATH"
+              if hdiutil create -volname "YeMu AI Novel" -srcfolder "$STAGE" -ov -format UDZO "$DMG_PATH"; then
+                break
+              fi
+              if [ "$attempt" -eq 3 ]; then
+                rm -rf "$STAGE"
+                echo "::error::hdiutil create (${TARGET}) 连续失败 3 次"
+                exit 1
+              fi
+              echo "hdiutil create (${TARGET}) 第 ${attempt} 次失败，5 秒后重试…"
+              sleep 5
+            done
+
+            rm -rf "$STAGE"
+            ls -lh "$DMG_PATH"
+          done
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
@@ -156,7 +169,7 @@ jobs:
           if-no-files-found: error
           path: |
             src-tauri/target/release/bundle/**/*
-            src-tauri/target/*/release/bundle/**/*
+            src-tauri/target/*/release/bundle/dmg/*.dmg
 
   publish-release:
     name: Publish GitHub Release
